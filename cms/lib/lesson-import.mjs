@@ -47,6 +47,71 @@ export function assignImportedFragment(snapshot, job, data) {
   });
 }
 
+export function automaticImportAssignments(job, target, snapshot) {
+  if (job?.status !== "ready" || !Array.isArray(job.items) || job.items.some(item => item.status !== "ready")) {
+    return { ready: false, reason: "El archivo todavía no terminó de analizarse." };
+  }
+  const quarter = snapshot?.quarters?.[target?.quarterId];
+  if (!quarter) return { ready: false, reason: "No se encontró el trimestre seleccionado." };
+  const fragments = job.items.flatMap((item, itemIndex) =>
+    (item.result?.fragments ?? []).map((fragment, fragmentIndex) => ({ item, itemIndex, fragment, fragmentIndex })));
+
+  if (target.element === "introduction") {
+    const matches = fragments.filter(({ fragment }) => fragment.suggestedContentType === "quarter-introduction");
+    if (fragments.length !== 1 || matches.length !== 1) {
+      return { ready: false, reason: "No se reconoció una única introducción del trimestre." };
+    }
+    const { fragment, itemIndex, fragmentIndex } = matches[0];
+    if (!String(fragment.text ?? "").trim()) {
+      return { ready: false, reason: "La introducción no contiene texto legible; revisa el archivo antes de guardar." };
+    }
+    if (job.items[itemIndex].result?.warnings?.length || fragment.warnings?.length) {
+      return { ready: false, reason: "El análisis de la introducción detectó puntos que requieren revisión." };
+    }
+    return { ready: true, assignments: [{ contentType: "quarter-introduction", item: itemIndex,
+      fragment: fragmentIndex, quarterId: quarter.id, title: fragment.title || undefined,
+      contentMarkdown: fragment.text ?? "" }] };
+  }
+
+  if (target.element !== "lesson") return { ready: false, reason: "Este destino requiere una revisión manual." };
+  const lesson = quarter.lessons?.find(item => item.id === target.lessonId);
+  if (!lesson || lesson.days?.length !== 7) return { ready: false, reason: "La lección seleccionada no tiene siete días." };
+  if (job.items.some(item => item.result?.warnings?.length) || fragments.some(({ fragment }) => fragment.warnings?.length)) {
+    return { ready: false, reason: "El análisis detectó puntos que requieren revisión antes de guardar la lección." };
+  }
+
+  const byDay = new Map();
+  for (const { fragment, itemIndex, fragmentIndex } of fragments) {
+    const destination = fragment.destination;
+    if (!destination || destination.quarterId !== quarter.id || destination.lessonId !== lesson.id) continue;
+    if (!lesson.days.some(day => day.id === destination.dayId)) continue;
+    if (byDay.has(destination.dayId)) {
+      return { ready: false, reason: "El archivo contiene más de una sección para el mismo día." };
+    }
+    if (!String(fragment.text ?? "").trim()) {
+      return { ready: false, reason: "Hay una sección sin contenido; revisa el archivo antes de guardarlo." };
+    }
+    const keyVerse = fragment.suggestedKeyVerse;
+    byDay.set(destination.dayId, {
+      item: itemIndex, fragment: fragmentIndex, quarterId: quarter.id, lessonId: lesson.id,
+      dayId: destination.dayId, title: fragment.title || undefined,
+      date: destination.date || fragment.suggestedDate || undefined,
+      contentMarkdown: fragment.text,
+      ...(destination.dayId === lesson.days[0].id && fragment.suggestedLessonTitle
+        ? { lessonTitle: fragment.suggestedLessonTitle } : {}),
+      ...(keyVerse?.reference ? { keyVerseReference: keyVerse.reference.display ?? keyVerse.reference } : {}),
+      ...(keyVerse?.text ? { keyVerseText: keyVerse.text } : {}),
+    });
+  }
+  if (fragments.length !== 7) {
+    return { ready: false, reason: `Se reconocieron ${fragments.length} secciones; una lección completa debe tener exactamente 7.` };
+  }
+  if (byDay.size !== 7) {
+    return { ready: false, reason: `Se reconocieron ${byDay.size} de 7 días. Revisa el resultado antes de guardar.` };
+  }
+  return { ready: true, assignments: lesson.days.map(day => byDay.get(day.id)) };
+}
+
 export function referenceLabels(text) {
   return [...new Set(findBibleReferenceMatches(text).flatMap(({ reference }) => {
     if (reference.chapter < 1 || (reference.display.includes(":") && reference.verseStart < 1)) return [];

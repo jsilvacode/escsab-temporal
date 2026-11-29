@@ -348,7 +348,7 @@ function structuredHtml(text, name, context) {
         introduction: true,
         lessonTitle: title,
         fragments: [{ location: "Documento · Introducción del trimestre", title: info.title || "Introducción",
-          text: body || elementText(article), suggestedContentType: "quarter-introduction" }],
+          text: body, suggestedContentType: "quarter-introduction" }],
       };
     }
   }
@@ -368,7 +368,7 @@ function structuredHtml(text, name, context) {
         return {
           location: "Documento · " + dayName,
           title: info.title || (dayId === "sabado" && lessonTitle ? "Sábado: " + lessonTitle : dayName),
-          text: body || elementText(card),
+          text: body,
           ...(dayId && { suggestedDayId: dayId }),
           ...(lessonNumber && { suggestedLessonNumber: lessonNumber }),
           ...(index === 0 && lessonTitle && { suggestedLessonTitle: lessonTitle }),

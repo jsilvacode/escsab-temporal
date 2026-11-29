@@ -76,7 +76,8 @@ function currentRoute() {
   return name;
 }
 
-function navigate(name) {
+function navigate(name, options = {}) {
+  if (options.message) state.flash = { message: options.message, tone: options.tone ?? "success" };
   if (currentRoute() === name) return render({ focus: true });
   window.location.hash = name;
 }

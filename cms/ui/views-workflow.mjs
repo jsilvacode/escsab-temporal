@@ -3,6 +3,7 @@ import {
   readingPreview, referencesList, roleLabel, select, setFeedback, status, table,
 } from "./dom.mjs";
 import { catalogTarget, lessonLabel, quarterLabel, quarterResources, readings, resourceForm, watchCatalog } from "./views-content.mjs";
+import { automaticImportAssignments } from "../lib/lesson-import.mjs";
 
 const samePath = value => typeof value === "string" && value.startsWith("/admin/") && !value.startsWith("//") && !value.includes("\\") ? value : "";
 const busyJobs = new Set(["queued", "running", "processing", "building"]);
@@ -32,9 +33,14 @@ function messageButton(label, handler, { appearance = "secondary", ...options } 
 export function importView(ctx) {
   const jobs = el("div", { class: "stack-compact", "aria-live": "polite" }, el("p", { class: "muted" }, "Cargando importaciones…"));
   const detail = el("div", { class: "stack" });
+  const history = el("details", { class: "card disclosure" },
+    el("summary", {}, "Historial y revisión manual"),
+    el("div", { class: "stack" }, card("Importaciones anteriores", jobs, {
+      action: messageButton("Actualizar", loadJobs, { appearance: "secondary small" }),
+    }), detail));
   let refreshTimer;
   let detailRequest = 0;
-  let activeJobId = ctx.selection.jobId;
+  let activeJobId = null;
   const setJob = async id => {
     activeJobId = id;
     ctx.selection.jobId = id;
@@ -79,45 +85,81 @@ export function importView(ctx) {
       if (jobs.isConnected) setFeedback(jobs, error);
     }
   }
+  async function finishImport(job, messages) {
+    let completed = job;
+    for (let attempt = 0; busyJobs.has(completed.status) && attempt < 180; attempt++) {
+      messages.replaceChildren(feedback("Analizando el archivo y separando sus secciones…"));
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      if (!messages.isConnected) return completed;
+      ({ job: completed } = await ctx.draftRequest("import/" + encodeURIComponent(job.id)));
+    }
+    return completed;
+  }
   const content = el("div", { class: "stack" },
-    ctx.canEdit ? newImport(ctx, async (job, selection) => {
-      if (selection) Object.assign(ctx.selection, selection);
-      await setJob(job.id);
+    ctx.canEdit ? newImport(ctx, async (job, selection, messages) => {
+      const completed = await finishImport(job, messages);
+      if (busyJobs.has(completed.status)) {
+        history.open = true;
+        await setJob(completed.id);
+        await loadJobs();
+        messages.replaceChildren(feedback("El análisis sigue en curso. Puedes consultar su estado en el historial.", "warn"));
+        return;
+      }
+      const automatic = automaticImportAssignments(completed, selection, ctx.draft.snapshot);
+      if (automatic.ready) {
+        await ctx.draftRequest("import/" + encodeURIComponent(completed.id) + "/apply", {
+          method: "POST", data: { version: ctx.draft.version, assignments: automatic.assignments },
+        });
+        Object.assign(ctx.selection, {
+          year: selection.year, quarterId: selection.quarterId,
+          ...(selection.element === "lesson" ? { lessonId: selection.lessonId, dayId: "sabado" } : {}),
+        });
+        ctx.selection.jobId = null;
+        await ctx.refreshDraft(false);
+        const lesson = ctx.draft.snapshot.quarters[selection.quarterId]?.lessons.find(item => item.id === selection.lessonId);
+        ctx.navigate("lecciones", {
+          message: selection.element === "lesson"
+            ? `Lección ${lesson?.number ?? ""} guardada. El CMS asignó los siete días. Puedes revisar cada uno en Lecciones.`
+            : "Introducción del trimestre guardada. Ya puedes verla y editarla en Lecciones.",
+        });
+        return;
+      }
+      history.open = true;
+      await setJob(completed.id);
       await loadJobs();
+      messages.replaceChildren(feedback(automatic.reason + " El resultado quedó disponible en el historial para revisarlo.", "warn"));
     }) : null,
-    card("Cola de importación", jobs, {
-      action: messageButton("Actualizar", loadJobs, { appearance: "secondary small" }),
-    }),
-    detail);
+    history);
   queueMicrotask(loadJobs);
-  return ctx.page("Importar contenido", "Carga archivos, enlaces o texto y confirma qué fragmentos van a cada día.", content);
+  return ctx.page("Importar contenido", "Elige Introducción o Lección completa. Si reconoce la estructura, el CMS guarda el contenido y abre el destino automáticamente.", content);
 }
 
 function newImport(ctx, onJob) {
-  const scope = select("importLevel", [["introduction", "Introducción del trimestre"], ["week", "Lección completa"],
-    ["quarter", "Trimestre completo · intro + 13 lecciones"], ["day", "Un día"]], ctx.selection.importLevel ?? "week");
-  const destination = catalogTarget(ctx, { lessons: true, days: true });
+  const importLevels = [["introduction", "Introducción del trimestre"], ["week", "Lección completa"]];
+  const initialLevel = importLevels.some(([value]) => value === ctx.selection.importLevel)
+    ? ctx.selection.importLevel : "introduction";
+  const scope = select("importLevel", importLevels, initialLevel);
+  const destination = catalogTarget(ctx, { lessons: true });
   const fileInput = input("files", "", {
-    type: "file", multiple: false, accept: ".pdf,.html,.htm,.md,.markdown,.txt",
+    type: "file", accept: ".pdf,.html,.htm,.md,.markdown,.txt",
   });
+  const submit = button("Importar y guardar", { type: "submit", lead: "import" });
   function showDestination() {
-    destination.lesson.closest("label").hidden = !["week", "day"].includes(scope.value);
-    destination.day.closest("label").hidden = scope.value !== "day";
-    fileInput.multiple = scope.value === "quarter";
+    destination.lesson.closest("label").hidden = scope.value !== "week";
   }
   scope.addEventListener("change", showDestination);
   showDestination();
   const fields = el("div", { class: "stack-compact" },
-    field("Archivo de origen", fileInput, { help: "Sube una introducción o una lección completa por separado. El CMS divide la lección en sus siete días. Para cargar las 14 partes juntas, elige el trimestre completo." }),
+    field("Archivo de origen", fileInput, { help: "Para una lección, carga el HTML completo. El CMS separa y guarda los siete días automáticamente. Solo pedirá revisión si no reconoce la estructura." }),
     field("URL de origen", area("urls", ctx.selection.importUrl ?? "", { rows: "2", placeholder: "Un enlace HTTPS por línea" }),
       { help: ctx.capabilities.browser ? "Si la página limita el acceso, sube el archivo guardado en tu equipo."
         : "Se detecta el contenido. Para habilitar un dominio, usa Fuentes y horarios." }),
     ctx.capabilities.browser ? checkbox("index", "Buscar documentos en esta página") : null,
     field("Texto o Markdown pegado", area("text", "", { rows: "3" })));
   const form = bindForm(el("form", { class: "stack", enctype: "multipart/form-data" },
-    [field("Qué vas a cargar", scope), destination.node],
+    [field("Qué vas a importar", scope), destination.node],
     el("div", { class: "file-box" }, fields),
-    el("div", { class: "row" }, button("Analizar fuentes", { type: "submit", lead: "import" }),
+    el("div", { class: "row" }, submit,
       el("span", { class: "muted small" }, "Los originales quedan guardados en privado."))),
   async (data, messages) => {
     const files = data.getAll("files").filter(file => file instanceof File && file.size > 0);
@@ -125,8 +167,8 @@ function newImport(ctx, onJob) {
     const text = String(data.get("text") ?? "").trim();
     if (!files.length && !urls && !text) throw new Error("Agrega al menos un archivo, un enlace o texto.");
     const urlCount = urls.split(/\r?\n/).map(value => value.trim()).filter(Boolean).length;
-    if (scope.value !== "quarter" && files.length + urlCount + Boolean(text) > 1) {
-      throw new Error("Para importar una introducción o una lección completa, usa una sola fuente. Para varias lecciones, elige Trimestre completo.");
+    if (files.length + urlCount + Boolean(text) > 1) {
+      throw new Error("Para importar una introducción o una lección completa, usa una sola fuente.");
     }
     const payload = new FormData();
     for (const file of files) payload.append("files", file);
@@ -136,22 +178,24 @@ function newImport(ctx, onJob) {
     const selection = destination.selection();
     const target = {
       year: selection.year, quarterId: selection.quarterId,
-      level: scope.value === "introduction" ? "quarter" : scope.value,
-      element: ({ introduction: "introduction", week: "lesson", quarter: "quarter", day: "day" })[scope.value],
-      ...(["week", "day"].includes(scope.value) ? { lessonId: selection.lessonId } : {}),
-      ...(scope.value === "day" ? { dayId: selection.dayId } : {}),
+      level: scope.value === "introduction" ? "quarter" : "week",
+      element: scope.value === "introduction" ? "introduction" : "lesson",
+      ...(scope.value === "week" ? { lessonId: selection.lessonId } : {}),
     };
     payload.set("target", JSON.stringify(target));
     if (ctx.capabilities.browser && data.has("index")) payload.set("index", "true");
-    messages.replaceChildren(feedback(ctx.capabilities.browser ? "Analizando las fuentes. Un PDF escaneado puede tardar varios minutos…" : "Registrando las fuentes…"));
+    const automatic = ["introduction", "week"].includes(scope.value);
+    messages.replaceChildren(feedback(automatic
+      ? "Analizando. Si se reconoce la estructura, se guardará automáticamente."
+      : ctx.capabilities.browser ? "Analizando las fuentes. Un PDF escaneado puede tardar varios minutos…" : "Registrando las fuentes…"));
     const { job } = await ctx.draftRequest("import", { method: "POST", data: payload });
     const outcome = {
       failed: ["No se pudo analizar la fuente.", "error"],
       partial: ["Se analizaron algunas fuentes. Revisa los resultados.", "warn"],
     }[job.status];
-    messages.replaceChildren(feedback(...(outcome ??
-      [ctx.capabilities.browser ? "Fuentes analizadas." : "Trabajo registrado en la cola.", "success"])));
-    await onJob(job, { ...target, importLevel: scope.value });
+    if (outcome) messages.replaceChildren(feedback(...outcome));
+    else if (!automatic) messages.replaceChildren(feedback(ctx.capabilities.browser ? "Fuentes analizadas." : "Trabajo registrado en el historial.", "success"));
+    await onJob(job, { ...target, importLevel: scope.value }, messages);
   });
   const target = catalogTarget(ctx);
   const guided = bindForm(el("form", { class: "stack-compact" }, target.node,
@@ -166,7 +210,7 @@ function newImport(ctx, onJob) {
     });
     await onJob(job, { quarterId: quarter.id, lessonId: lesson.id });
   });
-  return card("Nueva importación", el("div", { class: "stack" }, form,
+  return card("Importar contenido", el("div", { class: "stack" }, form,
     el("details", { class: "disclosure" }, el("summary", {}, "Importar desde Adventech"), guided)));
 }
 
@@ -244,7 +288,7 @@ function importDetail(ctx, job) {
       }
       await ctx.refreshDraft();
       ctx.notify(assignments.length === 1
-        ? assignments[0].contentType === "quarter-introduction" ? "Introducción del trimestre guardada." : "Fragmento guardado en la lección."
+      ? assignments[0].contentType === "quarter-introduction" ? "Introducción del trimestre guardada." : "Fragmento guardado en la lección."
         : assignments.length + " fragmentos guardados en el borrador.");
     });
   }

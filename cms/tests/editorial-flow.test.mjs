@@ -7,11 +7,19 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { applyChange, applyDueActivation, chileDate, loadSnapshot } from "../lib/catalog.mjs";
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
-import { assignImportedFragment, importDestination } from "../lib/lesson-import.mjs";
+import { assignImportedFragment, automaticImportAssignments, importDestination } from "../lib/lesson-import.mjs";
 import { createSandbox } from "../sandbox.mjs";
 import { scanIndexes } from "../sync-indexes.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
+
+function quarterWithLessons() {
+  let snapshot = applyChange(loadSnapshot(root), "year.create", { year: 2027 });
+  snapshot = applyChange(snapshot, "quarter.create", {
+    year: 2027, quarterNumber: 1, startDate: "2027-01-02", title: "Grandes profecías",
+  });
+  return snapshot;
+}
 
 test("la fecha chilena activa el trimestre programado independiente de la visibilidad", () => {
   const initial = loadSnapshot(root);
@@ -84,6 +92,58 @@ test("la introducción y las lecturas HTML se aplican a sus destinos editoriales
   assert.equal(snapshot.quarters[quarterId].lessons[0].title, "El principio");
   assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].title, reading.title);
   assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].studyReferences[0].display, "Juan 3:16");
+});
+
+test("la importación completa detecta e incorpora la introducción del trimestre sin selección manual", () => {
+  let snapshot = quarterWithLessons();
+  const job = {
+    status: "ready",
+    items: [{ status: "ready", result: { fragments: [{
+      suggestedContentType: "quarter-introduction", title: "Esperanza para todos",
+      text: "La promesa de Daniel 9:24-27 recorre toda la historia.",
+    }] } }],
+  };
+  const assignment = automaticImportAssignments(job, { element: "introduction", quarterId: "2027-q1" }, snapshot);
+  assert.equal(assignment.ready, true);
+  assert.equal(assignment.assignments.length, 1);
+  assert.equal(assignment.assignments[0].contentType, "quarter-introduction");
+  snapshot = assignImportedFragment(snapshot, job, assignment.assignments[0]);
+  assert.equal(snapshot.quarters["2027-q1"].description, job.items[0].result.fragments[0].text);
+  assert.equal(snapshot.quarters["2027-q1"].introduction.subtitle, "Esperanza para todos");
+  assert.equal(snapshot.quarters["2027-q1"].introduction.studyReferences[0].display, "Daniel 9:24-27");
+  const emptyIntroduction = { ...job, items: [{ status: "ready", result: { fragments: [{
+    suggestedContentType: "quarter-introduction", title: "Sin lectura", text: "   ",
+  }] } }] };
+  assert.equal(automaticImportAssignments(emptyIntroduction, { element: "introduction", quarterId: "2027-q1" }, snapshot).ready, false);
+});
+
+test("la importación de una lección entrega los siete días en orden y rechaza estructuras incompletas o ambiguas", () => {
+  const snapshot = quarterWithLessons();
+  const lesson = snapshot.quarters["2027-q1"].lessons[0];
+  const fragments = lesson.days.map((day, index) => ({
+    destination: { quarterId: "2027-q1", lessonId: lesson.id, dayId: day.id, date: day.date },
+    title: day.dayName + ": promesa " + index,
+    text: "Lee Juan 3:" + (16 + index) + ".",
+    ...(index === 0 ? { suggestedLessonTitle: "La promesa" } : {}),
+  }));
+  const job = { status: "ready", items: [{ status: "ready", result: { fragments } }] };
+  const target = { element: "lesson", quarterId: "2027-q1", lessonId: lesson.id };
+  const automatic = automaticImportAssignments(job, target, snapshot);
+  assert.equal(automatic.ready, true);
+  assert.deepEqual(automatic.assignments.map(item => item.dayId), lesson.days.map(day => day.id));
+  let updated = snapshot;
+  for (const assignment of automatic.assignments) updated = assignImportedFragment(updated, job, assignment);
+  const saved = updated.quarters["2027-q1"].lessons[0];
+  assert.equal(saved.title, "La promesa");
+  assert.equal(saved.days.length, 7);
+  assert.equal(saved.days[6].studyReferences[0].display, "Juan 3:22");
+
+  const incomplete = { status: "ready", items: [{ status: "ready", result: { fragments: fragments.slice(0, 6) } }] };
+  assert.equal(automaticImportAssignments(incomplete, target, snapshot).ready, false);
+  const ambiguous = { status: "ready", items: [{ status: "ready", result: { fragments: [...fragments, fragments[0]] } }] };
+  assert.match(automaticImportAssignments(ambiguous, target, snapshot).reason, /más de una sección/);
+  const warned = { status: "ready", items: [{ status: "ready", result: { warnings: ["Revisa el original."], fragments } }] };
+  assert.equal(automaticImportAssignments(warned, target, snapshot).ready, false);
 });
 
 test("una fuente manual solo se consulta al pedir la revisión", async () => {

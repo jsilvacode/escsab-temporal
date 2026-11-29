@@ -249,13 +249,41 @@ export function lessonView(ctx) {
   const activeDay = lesson?.days.find(day => day.id === target.day.value);
   watchCatalog(ctx, target);
   const importAction = ctx.canEdit && lesson ? button("Importar contenido", { appearance: "secondary", onClick: () => {
-    Object.assign(ctx.selection, target.selection(), { importLevel: "day" });
+    Object.assign(ctx.selection, target.selection(), { importLevel: "week" });
     ctx.navigate("importar");
   } }) : null;
   const sections = el("div", { class: "stack" }, card("Elegir contenido", target.node),
+    quarter ? quarterIntroduction(ctx, quarter) : null,
     lesson ? lessonDetails(ctx, quarter, lesson) : empty("Selecciona un año con trimestres o crea uno desde Años y trimestres."),
     activeDay ? editDay(ctx, quarter, lesson, activeDay) : null);
   return ctx.page("Lecciones y días", "", sections, importAction);
+}
+
+function quarterIntroduction(ctx, quarter) {
+  const editable = ctx.canEdit;
+  const intro = quarter.introduction ?? {};
+  const subtitle = input("introductionSubtitle", intro.subtitle ?? "", { disabled: !editable });
+  const content = area("introductionText", quarter.description ?? "", {
+    class: "editor-body", readonly: !editable, rows: "10",
+  });
+  const previewTitle = el("h3", {}, subtitle.value || "Introducción del trimestre");
+  const preview = el("div", { class: "preview" }, previewTitle, readingPreview(content.value));
+  const updatePreview = () => {
+    previewTitle.textContent = subtitle.value || "Introducción del trimestre";
+    preview.replaceChildren(previewTitle, ...readingPreview(content.value));
+  };
+  subtitle.addEventListener("input", updatePreview);
+  content.addEventListener("input", updatePreview);
+  const form = el("form", { class: "stack-compact" },
+    field("Subtítulo", subtitle), field("Texto de la introducción", content, { wide: true }),
+    el("div", { class: "stack-compact" }, el("h3", {}, "Vista previa"), preview,
+      referencesList(intro.studyReferences ?? [])),
+    editable ? button("Guardar introducción", { type: "submit" }) : null);
+  if (editable) bindForm(form, data => ctx.change("quarter.update", {
+    quarterId: quarter.id, description: data.get("introductionText"),
+    introduction: { subtitle: data.get("introductionSubtitle") },
+  }, "Introducción guardada."));
+  return card("Introducción del trimestre", form, { caption: quarter.title });
 }
 
 function lessonDetails(ctx, quarter, lesson) {
