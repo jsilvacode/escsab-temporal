@@ -828,10 +828,10 @@ export function applyChange(snapshot, action, input) {
   return next;
 }
 
-function quarterIssues(quarter, status) {
+function quarterIssues(quarter, status, { allowIncomplete = false } = {}) {
   if (status === "draft") return [];
   const issues = [];
-  if (!quarter.title?.trim() || !quarter.description?.trim() || !quarter.dateRange?.trim()) {
+  if (!allowIncomplete && (!quarter.title?.trim() || !quarter.description?.trim() || !quarter.dateRange?.trim())) {
     issues.push(`${quarter.id}: completa el título, el período y la introducción del trimestre.`);
   }
   if (quarter.lessons.length < 13 || quarter.lessons.length > 14) {
@@ -840,28 +840,30 @@ function quarterIssues(quarter, status) {
   let previousDate;
   for (const lesson of quarter.lessons) {
     const label = `${quarter.id} · Lección ${lesson.number}`;
-    if (!lesson.title?.trim() || /^Lección \d+$/i.test(lesson.title)) issues.push(`${label}: agrega un título.`);
     if (lesson.days.length !== 7 || lesson.days.some((day, index) => day.id !== days[index][0])) {
       issues.push(`${label}: deben existir los siete días de sábado a viernes.`);
     }
-    const missing = lesson.days.filter(day => !day.title?.trim() || !day.contentMarkdown?.trim()).map(day => day.dayName);
-    if (missing.length) issues.push(`${label}: falta contenido en ${missing.join(", ")}.`);
+    if (!allowIncomplete) {
+      if (!lesson.title?.trim() || /^Lección \d+$/i.test(lesson.title)) issues.push(`${label}: agrega un título.`);
+      const missing = lesson.days.filter(day => !day.title?.trim() || !day.contentMarkdown?.trim()).map(day => day.dayName);
+      if (missing.length) issues.push(`${label}: falta contenido en ${missing.join(", ")}.`);
+    }
     for (const day of lesson.days) {
       const date = timestampFor(day.date);
-      if (!Number.isFinite(date) || (previousDate !== undefined && date !== previousDate + 86_400_000)) {
+      if (!allowIncomplete && (!Number.isFinite(date) || (previousDate !== undefined && date !== previousDate + 86_400_000))) {
         issues.push(`${label}: revisa la continuidad de la fecha de ${day.dayName}.`);
       }
       previousDate = Number.isFinite(date) ? date : undefined;
     }
     const friday = lesson.days.find(day => day.id === "viernes");
-    if (friday?.fridayReadingAnchor && !friday.contentMarkdown?.split("\n").includes(friday.fridayReadingAnchor)) {
+    if (!allowIncomplete && friday?.fridayReadingAnchor && !friday.contentMarkdown?.split("\n").includes(friday.fridayReadingAnchor)) {
       issues.push(`${label}: la invitación a la lectura del viernes debe coincidir con una línea del texto.`);
     }
   }
   return issues;
 }
 
-export function publicationIssues(snapshot) {
+export function publicationIssues(snapshot, { allowPartialNonActive = false } = {}) {
   const { registry, quarters } = snapshot;
   const issues = [];
   const active = registry.quarters.find(entry => entry.catalog === registry.activeCatalog);
@@ -877,7 +879,9 @@ export function publicationIssues(snapshot) {
   if (!legacy || legacy.status === "draft") issues.push("El trimestre histórico debe seguir disponible para los enlaces existentes.");
   for (const entry of registry.quarters) {
     if (!quarters[entry.id]) issues.push(`${entry.id}: falta su catálogo.`);
-    else issues.push(...quarterIssues(quarters[entry.id], entry.status));
+    else issues.push(...quarterIssues(quarters[entry.id], entry.status, {
+      allowIncomplete: allowPartialNonActive && entry.catalog !== registry.activeCatalog,
+    }));
   }
   return issues;
 }

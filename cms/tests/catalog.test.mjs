@@ -38,6 +38,20 @@ test("un trimestre nuevo mantiene su fecha inicial y la estructura sin requerir 
   assert.throws(() => applyChange(snapshot, "quarter.create", { year: 2027, quarterNumber: 2, startDate: "2027-04-02", title: "Fecha incorrecta" }), /sábado/i);
 });
 
+test("la copia temporal admite contenido parcial en trimestres no vigentes y mantiene validado el vigente", () => {
+  const snapshot = load();
+  const partial = structuredClone(snapshot);
+  const historical = partial.quarters["2026-q3"];
+  historical.lessons[0].days[0].contentMarkdown = "";
+  historical.lessons[0].title = "Lección pendiente";
+
+  assert.ok(publicationIssues(partial).some(issue => issue.includes("falta contenido")));
+  assert.deepEqual(publicationIssues(partial, { allowPartialNonActive: true }), []);
+
+  partial.quarters["2026-q4"].lessons[0].days[0].contentMarkdown = "";
+  assert.ok(publicationIssues(partial, { allowPartialNonActive: true }).some(issue => issue.includes("falta contenido")));
+});
+
 test("editar un día del PDF conserva aptitud para auditar el contenido y los datos históricos", () => {
   const snapshot = load();
   const original = snapshot.quarters["2026-q4"].lessons[0].days[0];

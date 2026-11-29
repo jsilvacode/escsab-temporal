@@ -32,18 +32,21 @@ function initialState(data) {
     jobs: [],
     assets: {},
     history: [],
+    staging: false,
+    publicationSnapshot: null,
   };
 }
 
-function heading({ draft, publication }) {
+function heading({ draft, publication, staging }) {
   return { id: working, title: draft.title, version: draft.version, updatedAt: draft.updatedAt, ownerId: user.id,
-    status: pending(publication) ? "building" : "editing" };
+    status: pending(publication) && !staging ? "building" : "editing" };
 }
 
 function description(state) {
   return {
     draft: { ...heading(state), snapshot: state.draft.snapshot },
-    issues: publicationIssues(state.draft.snapshot), history: state.history, release: state.publication,
+    issues: publicationIssues(state.draft.snapshot, { allowPartialNonActive: state.staging }),
+    history: state.history, release: state.publication,
   };
 }
 
@@ -55,8 +58,10 @@ function changeDraft(state, snapshot, action, comment) {
   return description(state);
 }
 
-function requireEditing(state, version) {
-  if (pending(state.publication)) throw new Error("Espera a que termine la publicación para guardar más cambios.");
+function requireEditing(state, version, action) {
+  if (pending(state.publication) && (!state.staging || ["publish", "undo"].includes(action))) {
+    throw new Error("La copia se está actualizando. Puedes seguir editando; espera a que termine antes de volver a publicarla.");
+  }
   if (version !== undefined && version !== state.draft.version) {
     throw new Error("Hay cambios nuevos en otra pestaña. Actualiza el panel antes de guardar.");
   }
@@ -200,9 +205,14 @@ function edit(state, { action, data }) {
 
 function finishPublication(state, deployed) {
   const { draft, publication } = state;
-  const mergeBase = publication.kind === "undo" ? draft.base : publishableSnapshot(draft.snapshot, draft.base);
   try {
-    draft.snapshot = mergeEditorialSnapshot(mergeBase, draft.snapshot, deployed.snapshot);
+    if (state.staging) {
+      const candidate = state.publicationSnapshot ?? draft.snapshot;
+      draft.snapshot = mergeEditorialSnapshot(candidate, draft.snapshot, deployed.snapshot);
+    } else {
+      const mergeBase = publication.kind === "undo" ? draft.base : publishableSnapshot(draft.snapshot, draft.base);
+      draft.snapshot = mergeEditorialSnapshot(mergeBase, draft.snapshot, deployed.snapshot);
+    }
     draft.base = deployed.snapshot;
     draft.commit = deployed.commit;
     draft.version++;
@@ -212,6 +222,7 @@ function finishPublication(state, deployed) {
   }
   publication.state = "published";
   publication.finishedAt = iso();
+  state.publicationSnapshot = null;
 }
 
 async function checkPublication(state, sandbox) {
@@ -257,6 +268,7 @@ async function checkPublication(state, sandbox) {
 export async function createBrowserRequest() {
   const local = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   const isSandbox = document.documentElement.hasAttribute("data-cms-sandbox");
+  const isStaging = document.documentElement.hasAttribute("data-cms-staging");
   if (isSandbox && !local) throw new Error("La copia de pruebas debe abrirse en la dirección local de este equipo.");
   const sandbox = isSandbox ? sandboxClient() : null;
   const download = sandbox?.download ?? downloadSource;
@@ -293,6 +305,7 @@ export async function createBrowserRequest() {
       const setup = !await vault.exists();
       if (setup && data.password.length < 8) throw new Error("Crea una contraseña de 8 caracteres o más.");
       const initial = setup ? initialState(await deployedCatalog()) : null;
+      if (initial) initial.staging = isStaging;
       await vault.unlock(data.password, initial);
       return { user };
     }
@@ -316,12 +329,14 @@ export async function createBrowserRequest() {
       return { url: source.url.href, size: source.bytes.byteLength, contentType: source.contentType };
     }
     if (sandbox && path === "source/scan" && method === "POST") return sandbox.review(data);
-    return vault.transact(async state => {
+      return vault.transact(async state => {
+      state.staging = isStaging;
+      if (!Object.hasOwn(state, "publicationSnapshot")) state.publicationSnapshot = null;
       if (path === "dashboard" && method === "GET") {
         const { base } = state.draft;
         const quarters = listQuarters(base);
         const sandboxState = sandbox ? await sandbox.history() : null;
-        return value({ user, capabilities: { ...capabilities, sandbox: isSandbox, staging: document.documentElement.hasAttribute("data-cms-staging") }, connected: isSandbox || !local && Boolean(state.connection),
+        return value({ user, capabilities: { ...capabilities, sandbox: isSandbox, staging: isStaging }, connected: isSandbox || !local && Boolean(state.connection),
           revisions: sandboxState?.history ?? state.revisions ?? [], drafts: [heading(state)],
           live: { today: chileDate(), ...(sandboxState?.live ?? { quarters, activeQuarterId: quarters.find(quarter => quarter.active)?.id,
             schedule: base.registry.scheduledActivation }) } });
@@ -351,27 +366,35 @@ export async function createBrowserRequest() {
         }
         return value({ job });
       }
-      requireEditing(state, data?.version);
+      requireEditing(state, data?.version, action);
       if (action === "publish" && method === "POST") {
         if (sandbox) {
           state.publication = await sandbox.publish(state.draft, vault.getAsset);
+          state.publicationSnapshot = structuredClone(state.draft.snapshot);
           return saved(description(state));
         }
         if (local) throw new Error("Para publicar en local, abre la copia de pruebas del sitio.");
         if (!state.connection) throw new Error("Conecta GitHub por primera vez para publicar.");
         const publication = await githubClient(state.connection).prepare({
-          base: state.draft.base, snapshot: state.draft.snapshot, readAsset: vault.getAsset,
+          base: state.draft.base, snapshot: state.draft.snapshot, readAsset: vault.getAsset, includeDrafts: state.staging,
         });
+        state.publicationSnapshot = publication.snapshot;
+        delete publication.snapshot;
         state.publication = { ...publication, before: publication.main, state: "submitting" };
         return saved(description(state));
       }
       if (action === "undo" && method === "POST") {
-        if (sandbox) state.publication = { ...await sandbox.undo(data.id), kind: "undo" };
+        if (sandbox) {
+          state.publication = { ...await sandbox.undo(data.id), kind: "undo" };
+          state.publicationSnapshot = structuredClone(state.draft.snapshot);
+        }
         else {
           if (local || !state.connection) throw new Error("Conecta GitHub para revertir una publicación.");
           const revision = state.revisions?.find(item => item.id === data.id && item.canUndo);
           if (!revision) throw new Error("Elige una actualización que figure en el historial.");
-          const publication = await githubClient(state.connection).undo(revision);
+          const publication = await githubClient(state.connection).undo(revision, { includeDrafts: state.staging });
+          state.publicationSnapshot = publication.snapshot;
+          delete publication.snapshot;
           state.publication = { ...publication, before: publication.main, kind: "undo", state: "submitting" };
         }
         return saved(description(state));

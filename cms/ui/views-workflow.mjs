@@ -116,6 +116,7 @@ export function importView(ctx) {
         });
         ctx.selection.jobId = null;
         await ctx.refreshDraft(false);
+        ctx.publishSaved();
         const lesson = ctx.draft.snapshot.quarters[selection.quarterId]?.lessons.find(item => item.id === selection.lessonId);
         ctx.navigate("lecciones", {
           message: selection.element === "lesson"
@@ -287,6 +288,7 @@ function importDetail(ctx, job) {
         if (assignment.dayId) ctx.selection.dayId = assignment.dayId;
       }
       await ctx.refreshDraft();
+      ctx.publishSaved();
       ctx.notify(assignments.length === 1
       ? assignments[0].contentType === "quarter-introduction" ? "Introducción del trimestre guardada." : "Fragmento guardado en la lección."
         : assignments.length + " fragmentos guardados en el borrador.");
@@ -607,7 +609,7 @@ function browserPublication(ctx) {
   const release = ctx.release;
   const local = ctx.capabilities.sandbox;
   const testSite = local || ctx.capabilities.staging;
-  const publish = testSite ? "Publicar en la copia" : "Publicar";
+  const publish = testSite ? "Publicar en la copia ahora" : "Publicar";
   const messages = {
     submitting: "Enviando los cambios a GitHub…",
     validating: local ? "Construyendo y comprobando el sitio de prueba…" : "GitHub está comprobando los cambios.",
@@ -616,7 +618,9 @@ function browserPublication(ctx) {
     failed: "La publicación se detuvo. Tus cambios siguen guardados. Puedes volver a intentarlo.",
   };
   const connection = bindForm(el("form", { class: "stack-compact", autocomplete: "off" },
-    el("p", {}, "Conecta el repositorio una vez en este navegador. Después podrás publicar con el botón del panel."),
+    el("p", {}, ctx.capabilities.staging
+      ? "Conecta GitHub una vez en este navegador. En la copia de pruebas, cada guardado se publica automáticamente."
+      : "Conecta el repositorio una vez en este navegador. Después podrás publicar con el botón del panel."),
     field("Acceso de GitHub", input("token", "", { type: "password", required: true, autocomplete: "off", spellcheck: "false" })),
     el("div", { class: "row" }, button("Conectar GitHub", { type: "submit" }),
       actionLink("Crear acceso en GitHub", "https://github.com/settings/personal-access-tokens/new", "secondary", { target: "_blank", rel: "noopener noreferrer" })),
@@ -630,7 +634,10 @@ function browserPublication(ctx) {
     card("Estado", el("div", { class: "stack" },
       release ? feedback(messages[release.state] ?? "Estado de publicación actualizado.",
         release.state === "published" ? "success" : release.state === "failed" ? "warn" : "info")
-        : el("p", {}, "Pulsa «" + publish + "» cuando termines de guardar tus cambios."),
+        : el("p", {}, testSite && ctx.connected
+          ? "En el sitio temporal, cada guardado se publica automáticamente. Aquí puedes iniciar una actualización manual."
+          : testSite ? "Conecta GitHub una vez. Después de cada guardado, la copia temporal se actualizará sola."
+            : "Pulsa «" + publish + "» cuando termines de guardar tus cambios."),
       release?.error ? feedback(release.error, "warn") : null,
       ctx.issues.length ? feedback("Revisa estos puntos antes de publicar.", "warn", ctx.issues.slice(0, 12)) : null,
       el("div", { class: "row" },

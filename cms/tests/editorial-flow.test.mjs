@@ -9,6 +9,8 @@ import { applyChange, applyDueActivation, chileDate, loadSnapshot, localResource
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
 import { assignImportedFragment, automaticImportAssignments, importDestination } from "../lib/lesson-import.mjs";
 import { editorialResourcePath } from "../lib/publication-model.mjs";
+import { snapshotFiles } from "../lib/catalog-model.mjs";
+import { githubClient } from "../browser/github.mjs";
 import { createSandbox } from "../sandbox.mjs";
 import { scanIndexes } from "../sync-indexes.mjs";
 
@@ -127,6 +129,45 @@ test("las imágenes de introducción y lección se publican en las ubicaciones q
     quarterId, lessonId: "leccion-01",
     imageAsset: { name: "portada.pdf", kind: "pdf", sha256: lessonChecksum, sizeBytes: 4096 },
   }), /imagen PNG, JPG, GIF o WebP/i);
+});
+
+test("la publicación temporal incluye un trimestre parcial en preparación sin cambiar la vigencia", async () => {
+  const base = loadSnapshot(root);
+  let snapshot = applyChange(base, "year.create", { year: 2027 });
+  snapshot = applyChange(snapshot, "quarter.create", {
+    year: 2027, quarterNumber: 1, startDate: "2027-01-02", title: "Prueba parcial",
+  });
+  snapshot.quarters["2027-q1"].description = "Introducción de prueba";
+  const files = snapshotFiles(base);
+  const requests = [];
+  let blob = 0;
+  const fetcher = async (url, init = {}) => {
+    const parsed = new URL(url);
+    const route = parsed.pathname.replace("/repos/jsilvacode/escsab-temporal", "");
+    requests.push({ route, method: init.method ?? "GET", body: init.body ? JSON.parse(init.body) : undefined });
+    let payload;
+    if (route === "/git/ref/heads/main") payload = { object: { sha: "a".repeat(40) } };
+    else if (route === "/git/commits/" + "a".repeat(40)) payload = { tree: { sha: "b".repeat(40) } };
+    else if (route.startsWith("/contents/")) {
+      const path = decodeURIComponent(route.slice("/contents/".length));
+      const content = files.get(path);
+      assert.ok(content, "se leyó un archivo editorial conocido: " + path);
+      payload = { type: "file", encoding: "base64", content: Buffer.from(content).toString("base64") };
+    } else if (route === "/git/blobs") payload = { sha: ("d" + String(++blob).padStart(39, "0")).slice(0, 40) };
+    else if (route === "/git/trees") payload = { sha: "e".repeat(40) };
+    else if (route === "/git/commits") payload = { sha: "f".repeat(40) };
+    else assert.fail("Ruta GitHub inesperada: " + route);
+    return new Response(JSON.stringify(payload), { status: 200, headers: { "Content-Type": "application/json" } });
+  };
+
+  const result = await githubClient("test-token", fetcher).prepare({
+    base, snapshot, includeDrafts: true, readAsset: async () => Buffer.alloc(0),
+  });
+
+  assert.equal(result.snapshot.registry.activeCatalog, base.registry.activeCatalog);
+  assert.equal(result.snapshot.registry.quarters.find(entry => entry.id === "2027-q1").status, "draft");
+  assert.ok(requests.some(item => item.route === "/git/blobs"
+    && Buffer.from(item.body.content, "base64").toString().includes("2027-q1")));
 });
 
 test("la importación completa detecta e incorpora la introducción del trimestre sin selección manual", () => {

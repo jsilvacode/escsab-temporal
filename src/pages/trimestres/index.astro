@@ -12,7 +12,8 @@ import { quarterUrl } from "@lib/quarterRoutes";
         <a class="lesson-card" href={quarterUrl(quarter.id)} style={(quarter.coverImage ?? quarter.introduction?.image) ? `background-image: url(${quarter.coverImage ?? quarter.introduction?.image})` : undefined}>
           <div class="lesson-card-overlay"></div>
           <div class="lesson-card-body">
-            {quarter.id === activeQuarterId ? <span>Trimestre actual</span> : !isDraft(quarter.id) && <span>Histórico</span>}
+            {quarter.id === activeQuarterId ? <span>Trimestre actual</span> : isDraft(quarter.id)
+              ? <span>En preparación · solo pruebas</span> : <span>Histórico</span>}
             <h2>{quarter.title}</h2><p>{quarter.dateRange}</p><span class="card-link">Consultar trimestre →</span>
           </div>
         </a>

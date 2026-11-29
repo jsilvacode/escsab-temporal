@@ -12,6 +12,8 @@ let draftLoad = 0;
 let transport;
 let firstLogin = false;
 let publicationTimer;
+let autoPublicationTimer;
+let autoPublicationQueued = false;
 let sending = false;
 const sandboxPage = document.documentElement.hasAttribute("data-cms-sandbox");
 const stagingPage = document.documentElement.hasAttribute("data-cms-staging");
@@ -62,6 +64,8 @@ async function request(path, { method = "GET", data } = {}) {
 
 function clearSession() {
   clearTimeout(publicationTimer);
+  clearTimeout(autoPublicationTimer);
+  autoPublicationQueued = false;
   ++draftLoad;
   state = {
     user: null, csrf: "", dashboard: null, draft: null, issues: [],
@@ -145,6 +149,7 @@ async function initializeDashboard() {
     ?? items.find(draft => draft.status === "editing") ?? items[0];
   if (preferred) await selectDraft(preferred.id, false);
   render({ focus: true });
+  queueAutoPublication(500);
 }
 
 function assignDraft(data) {
@@ -198,6 +203,7 @@ function makeContext() {
         if (message) state.flash = { message, tone: "success" };
         if (options.selection) Object.assign(state.selection, options.selection);
         render({ focus: Boolean(options.focus) });
+        queueAutoPublication();
       }
       return result;
     });
@@ -222,6 +228,7 @@ function makeContext() {
     editing: draft?.status === "editing", canEdit: capabilities.edit && draft?.status === "editing" && (capabilities.manage || ownDraft),
     canSite: capabilities.manageSite && draft?.status === "editing", selection: state.selection,
     request, draftRequest, navigate, change, lifecycle, render,
+    publishSaved() { queueAutoPublication(); },
     async refreshDraft(redraw = true) {
       const fresh = await loadDraft();
       if (redraw && stillSelected()) render();
@@ -235,6 +242,7 @@ function makeContext() {
       await refreshDashboard();
       if (state.draft) await loadDraft();
       render();
+      queueAutoPublication(500);
     },
     newDraft: openCreateDraft,
     notify(message, tone = "success") {
@@ -249,6 +257,30 @@ function makeContext() {
       ];
     },
   };
+}
+
+function hasDraftChanges() {
+  return Boolean(state.draft && JSON.stringify(state.draft.snapshot) !== JSON.stringify(state.draft.base));
+}
+
+function publicationInProgress() {
+  return ["submitting", "validating", "deploying"].includes(state.release?.state)
+    || state.draft?.status === "building";
+}
+
+function queueAutoPublication(delay = 1400) {
+  if (!stagingPage || !state.dashboard?.connected || !hasDraftChanges()) return;
+  autoPublicationQueued = true;
+  clearTimeout(autoPublicationTimer);
+  if (sending || publicationInProgress()) return;
+  autoPublicationTimer = setTimeout(() => {
+    autoPublicationTimer = undefined;
+    if (!autoPublicationQueued || !state.user || publicationInProgress() || sending) return;
+    void startPublication({ automatic: true }).catch(error => {
+      const flash = document.querySelector(".flash");
+      if (flash) flash.replaceChildren(feedback(error.message, "warn"));
+    });
+  }, delay);
 }
 
 function openCreateDraft() {
@@ -285,15 +317,27 @@ function safeAction(fn) {
   };
 }
 
-async function startPublication() {
-  if (sending) return;
+async function startPublication({ automatic = false } = {}) {
+  if (sending || publicationInProgress()) {
+    if (automatic) autoPublicationQueued = true;
+    return;
+  }
+  if (!automatic) {
+    clearTimeout(autoPublicationTimer);
+    autoPublicationQueued = false;
+  }
   sending = true;
   const id = state.draft?.id;
   document.querySelectorAll("[data-cms-publish]").forEach(control => { control.disabled = true; });
-  document.querySelector(".flash")?.replaceChildren(feedback("Preparando publicación…"));
+  document.querySelector(".flash")?.replaceChildren(feedback(automatic
+    ? "Guardado. Actualizando el sitio de prueba…" : "Preparando publicación…"));
   try {
     await waitForSubmissions();
     if (!state.user || state.draft?.id !== id) return;
+    if (document.querySelector("form[data-cms-dirty='true']") && automatic) {
+      autoPublicationQueued = true;
+      return;
+    }
     if (document.querySelector("form[data-cms-dirty='true']")) {
       throw new Error("Pulsa Guardar en el formulario abierto antes de publicar.");
     }
@@ -302,19 +346,28 @@ async function startPublication() {
       return;
     }
     const version = state.draft.version;
+    autoPublicationQueued = false;
     const data = await request("drafts/" + id + "/publish", { method: "POST", data: { version } });
     if (!state.user || state.draft?.id !== id) return;
     assignDraft(data);
-    navigate("publicacion");
+    if (automatic) {
+      state.flash = { message: "Guardado en el navegador. El sitio de prueba se actualizará en cuanto termine el despliegue.", tone: "info" };
+      render();
+    } else navigate("publicacion");
+  } catch (error) {
+    if (automatic) autoPublicationQueued = false;
+    throw error;
   } finally {
     sending = false;
     document.querySelectorAll("[data-cms-publish]").forEach(control => { control.disabled = false; });
+    if (autoPublicationQueued && !publicationInProgress()
+      && !document.querySelector("form[data-cms-dirty='true']")) queueAutoPublication(500);
   }
 }
 
 function schedulePublicationCheck() {
   clearTimeout(publicationTimer);
-  if (!transport || state.draft?.status !== "building") return;
+  if (!transport || !publicationInProgress()) return;
   const current = state.release;
   const id = state.draft.id;
   publicationTimer = setTimeout(async () => {
@@ -324,7 +377,14 @@ function schedulePublicationCheck() {
       assignDraft(data);
       if (JSON.stringify(current) !== JSON.stringify(state.release)) {
         await refreshDashboard();
+        if (state.release?.state === "published") {
+          state.flash = { message: "La copia de prueba ya refleja los cambios guardados.", tone: "success" };
+        }
+        if (state.release?.state === "failed") {
+          state.flash = { message: "No se pudo actualizar el sitio de prueba. El borrador sigue guardado; puedes reintentar desde Publicación.", tone: "warn" };
+        }
         if (state.user) render();
+        if (autoPublicationQueued && !publicationInProgress()) queueAutoPublication(500);
         return;
       }
     } catch (error) {
@@ -376,9 +436,9 @@ function topbar(route, ctx) {
   }) });
   return el("header", { class: "topbar" }, el("span", { class: "crumb" }, "Administración / " + pages[route].title),
     el("div", { class: "topbar-tools" },
-      transport && ctx.draft ? button(ctx.draft.status === "building" ? "Ver publicación" : testSite ? "Publicar en la copia" : "Publicar", {
-        appearance: "small", "data-cms-publish": "", disabled: sending,
-        onClick: safeAction(ctx.draft.status === "building" ? () => navigate("publicacion") : startPublication),
+      transport && ctx.draft ? button(publicationInProgress() ? "Actualizando sitio…" : testSite ? "Publicar en la copia" : "Publicar", {
+        appearance: "small", "data-cms-publish": "", disabled: sending || publicationInProgress(),
+        onClick: safeAction(publicationInProgress() ? () => navigate("publicacion") : startPublication),
       }) : null,
       el("div", { class: "topbar-user" }, el("span", { class: "avatar", "aria-hidden": "true" }, initials),
         el("span", {}, el("strong", {}, ctx.user.username), el("small", {}, roleLabel(ctx.user.role)))),
@@ -411,7 +471,12 @@ function draftSelector(ctx) {
 function dashboardView(ctx) {
   const quarter = (ctx.live.quarters ?? []).find(item => item.id === ctx.live.activeQuarterId);
   if (transport) {
-    return ctx.page("Panel editorial", "Elige qué quieres editar. Guarda los cambios y pulsa Publicar cuando estén listos.",
+    const instructions = stagingPage
+      ? ctx.connected
+        ? "En pruebas, cada guardado se publica automáticamente en esta copia. El trimestre vigente solo cambia cuando lo activas."
+        : "Guarda los cambios aquí. Conecta GitHub una vez para que el sitio de prueba se actualice automáticamente al guardar."
+      : "Elige qué quieres editar. Guarda los cambios y pulsa Publicar cuando estén listos.";
+    return ctx.page("Panel editorial", instructions,
       el("div", { class: "stack" },
         card("Trimestre publicado", el("strong", {}, quarter?.title || "Sin trimestre activo")),
         el("div", { class: "grid-3" },

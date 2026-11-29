@@ -1,5 +1,5 @@
 import {
-  area, bindForm, button, card, el, empty, field, input,
+  actionLink, area, bindForm, button, card, el, empty, field, input,
   readingPreview, referencesList, select, setFeedback, status, table, confirmDialog,
 } from "./dom.mjs";
 
@@ -182,6 +182,8 @@ function quarterDetails(ctx, quarter, entry) {
     quarterId: quarter.id, status: data.get("status"),
   }, "Visibilidad guardada. Los cambios se aplicarán al publicar."));
   return card(quarterLabel(quarter), el("div", { class: "stack" }, statusForm,
+    ctx.capabilities.staging && entry.status === "draft"
+      ? el("p", { class: "notice info small" }, "Este trimestre parcial se muestra solo en la copia de pruebas. No hace falta publicarlo ni activarlo para revisarlo.") : null,
     el("details", { class: "disclosure" }, el("summary", {}, "Editar información del trimestre"), form)), {
     caption: String(quarter.lessons?.length ?? 0) + " lecciones",
     action: button("Gestionar lecciones", { appearance: "small secondary", onClick: () => {
@@ -348,7 +350,12 @@ function quarterIntroduction(ctx, quarter) {
     image.dispose();
     return result;
   });
-  return card("Introducción del trimestre", form, { caption: quarter.title });
+  return card("Introducción del trimestre", form, {
+    caption: quarter.title,
+    action: ctx.capabilities.staging ? actionLink("Ver en prueba", "/trimestres/" + quarter.id + "/", "small secondary", {
+      target: "_blank", rel: "noopener",
+    }) : null,
+  });
 }
 
 function lessonDetails(ctx, quarter, lesson) {
@@ -431,7 +438,10 @@ function editDay(ctx, quarter, lesson, day) {
     card(day.dayName ?? day.id, form, { caption: lessonLabel(lesson) }),
     el("div", { class: "stack" },
       card("Vista de lectura", el("div", { class: "stack-compact" }, versePreview, preview, provenance)),
-      card("Referencias bíblicas", refs, { action: refsButton })));
+      card("Referencias bíblicas", refs, { action: refsButton }),
+      ctx.capabilities.staging ? actionLink("Ver esta lectura en la copia", `/trimestres/${quarter.id}/lecciones/${lesson.id}/${day.id}/`, "secondary", {
+        target: "_blank", rel: "noopener",
+      }) : null));
 }
 
 const resourceTypes = [["audio", "Audio"], ["ppt", "Presentación"], ["pdf", "PDF"], ["article", "Artículo HTML"],

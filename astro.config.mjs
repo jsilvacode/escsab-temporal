@@ -5,6 +5,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import registry from "./resource-automation.json" with { type: "json" };
 
+const temporaryEditorRepository = process.env.VERCEL_GIT_REPO_OWNER === "jsilvacode"
+  && process.env.VERCEL_GIT_REPO_SLUG === "escsab-temporal";
+const includeDraftQuarters = process.env.INCLUDE_DRAFT_QUARTERS === "1" || temporaryEditorRepository;
+if (includeDraftQuarters) process.env.INCLUDE_DRAFT_QUARTERS = "1";
+
 const mimeTypes = {
   ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
   ".ppt": "application/vnd.ms-powerpoint",
@@ -30,6 +35,9 @@ export default defineConfig({
     },
   }],
   vite: {
+    define: {
+      "import.meta.env.INCLUDE_DRAFT_QUARTERS": JSON.stringify(includeDraftQuarters ? "1" : "0"),
+    },
     optimizeDeps: {
       include: ["html2pdf.js"],
     },
