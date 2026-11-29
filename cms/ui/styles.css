@@ -213,6 +213,8 @@ td a { overflow-wrap: anywhere; }
 .preview blockquote { margin: 0; padding-left: 11px; border-left: 2px solid #b19a5f; color: #4a5a6d; }
 .preview code { font: 85% ui-monospace, monospace; background: #f5f1e8; }
 .preview p { white-space: pre-wrap; }
+.structure-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px 14px; }
+.structure-summary p { margin: 0; }
 .references { display: flex; flex-wrap: wrap; gap: 5px; }
 .references span { padding: 3px 6px; border-radius: 5px; background: #edf3fa; color: var(--blue); font-size: .79rem; }
 
@@ -270,7 +272,7 @@ dialog::backdrop { background: rgba(11,29,51,.62); }
   .scope { position: relative; top: auto; }
 }
 @media (max-width: 600px) {
-  .grid-2, .grid-3, .editor-grid, .form-grid { grid-template-columns: minmax(0, 1fr); }
+  .grid-2, .grid-3, .editor-grid, .form-grid, .structure-summary { grid-template-columns: minmax(0, 1fr); }
   .selector { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .metric-row { gap: 6px; }
   .metric { padding: 9px; }

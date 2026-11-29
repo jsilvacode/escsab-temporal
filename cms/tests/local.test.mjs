@@ -102,6 +102,27 @@ test("panel local de extremo a extremo con los dos catálogos y recuperación de
     await change("quarter.create", { year: 2027, quarterNumber: 1, title: "Trimestre futuro privado", startDate: "2027-01-02" });
     await post(`${base}/change`, editor, { version: draft.version, action: "site.update", data: { theme: {} } }, 403);
 
+    const q1 = draft.snapshot.quarters["2027-q1"];
+    const q1Lesson = q1.lessons[0];
+    const weekHtml = ["Sábado", "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
+      .map((day, index) => `<article class="card"><h2>${day}</h2><p>${day} de prueba: Juan 3:${16 + index}.</p></article>`).join("");
+    const weekImport = new FormData();
+    weekImport.append("files", new File([`<main><h1>Lección 1 · Prueba</h1>${weekHtml}</main>`], "leccion 1.html"));
+    weekImport.set("target", JSON.stringify({ level: "week", element: "lesson", year: 2027,
+      quarterId: q1.id, lessonId: q1Lesson.id }));
+    const { body: { job: weekJob } } = await post(`${base}/import`, editor, weekImport, 202);
+    await cms.step();
+    const { body: { job: parsedWeek } } = await get(`${base}/import/${weekJob.id}`);
+    assert.equal(parsedWeek.target.element, "lesson");
+    assert.deepEqual(parsedWeek.items[0].result.fragments.map(fragment => fragment.destination?.dayId),
+      ["sabado", "domingo", "lunes", "martes", "miercoles", "jueves", "viernes"]);
+    const fullLessonAssignments = parsedWeek.items[0].result.fragments.map((fragment, index) => ({
+      item: 0, fragment: index, ...fragment.destination,
+    }));
+    ({ body: { draft } } = await post(`${base}/import/${weekJob.id}/apply`, editor,
+      { version: draft.version, assignments: fullLessonAssignments }));
+    assert.ok(draft.snapshot.quarters["2027-q1"].lessons[0].days.every(day => /de prueba/.test(day.contentMarkdown)));
+
     const mixed = new FormData();
     mixed.append("files", new File(["# Lunes\n\nLee Mateo 6:19-7:9."], "lectura.md"));
     mixed.append("files", new File(["<main><h1>Martes</h1><p>Lee Salmos 23:1-3.</p></main>"], "lectura.html"));

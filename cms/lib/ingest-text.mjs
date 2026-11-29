@@ -30,6 +30,12 @@ export const KINDS = new Set(["auto", "pdf", "html", "markdown", "text", "url", 
 const ADVENTECH_HOST = "raw.githubusercontent.com";
 const ADVENTECH_PREFIX = "https://" + ADVENTECH_HOST + "/Adventech/sabbath-school-lessons/stage/src/es";
 const DAYS = ["sabado", "domingo", "lunes", "martes", "miercoles", "jueves", "viernes"];
+const DAY_NAMES = new Map([
+  ["sabado", "sabado"], ["saturday", "sabado"], ["domingo", "domingo"], ["sunday", "domingo"],
+  ["lunes", "lunes"], ["monday", "lunes"], ["martes", "martes"], ["tuesday", "martes"],
+  ["miercoles", "miercoles"], ["wednesday", "miercoles"], ["jueves", "jueves"], ["thursday", "jueves"],
+  ["viernes", "viernes"], ["friday", "viernes"],
+]);
 const MONTHS = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre",
   "octubre", "noviembre", "diciembre"];
 const DROP_TAGS = new Set([
@@ -73,12 +79,15 @@ function marker(value) {
   if (value.length > 170) return {};
   const label = normalizedWord(value).trim();
   const lesson = /^(?:leccion|lesson)\s+(?:n(?:[o.º]|umero)*\s*)?([0-9]{1,2})(?=\D|$)/.exec(label);
-  const day = /^(sabado|domingo|lunes|martes|miercoles|jueves|viernes)(?=\b)/.exec(label);
+  const day = /^(?:(?:leccion|lesson)\s+\d{1,2}\s*[|:—–-]?\s*)?(?:dia\s+([1-7])\s*[|:—–-]?\s*)?([a-z]+)(?=\b)/.exec(label);
+  const namedDay = day && DAY_NAMES.get(day[2]);
+  const ordinalDay = /^(?:dia\s+)([1-7])\b/.exec(label);
+  const suggestedDayId = namedDay ?? (ordinalDay ? DAYS[Number(ordinalDay[1]) - 1] : undefined);
   const number = Number(lesson?.[1]);
   return {
     ...(number >= 1 && number <= 14 && { suggestedLessonNumber: number }),
-    ...(day && { suggestedDayId: day[1] }),
-    ...((day || lesson) && { suggestedDate: normalizedDate(value) }),
+    ...(suggestedDayId && { suggestedDayId }),
+    ...((suggestedDayId || lesson) && { suggestedDate: normalizedDate(value) }),
   };
 }
 
@@ -142,8 +151,14 @@ function findTag(root, name) {
   }
 }
 
-function htmlNodeToText(node, preserveLines, depth = 0) {
+function plainNodeText(node, depth = 0) {
   if (depth > 180 || hidden(node) || DROP_TAGS.has(node.tagName)) return "";
+  if (node.nodeName === "#text") return node.value.replace(/\s+/g, " ");
+  return (node.childNodes ?? []).map(child => plainNodeText(child, depth + 1)).join("");
+}
+
+function htmlNodeToText(node, preserveLines, depth = 0, skipNodes = new Set()) {
+  if (skipNodes.has(node) || depth > 180 || hidden(node) || DROP_TAGS.has(node.tagName)) return "";
   if (node.nodeName === "#text") {
     return preserveLines ? node.value : node.value.replace(/\s+/g, " ");
   }
@@ -151,11 +166,17 @@ function htmlNodeToText(node, preserveLines, depth = 0) {
   if (tag === "br") return "\n";
   if (tag === "hr") return "\n\n";
   if (tag === "img") return node.attrs?.find(({ name }) => name === "alt")?.value || "";
-  const content = (node.childNodes ?? []).map(child => htmlNodeToText(child, preserveLines, depth + 1)).join("");
+  const content = (node.childNodes ?? []).map(child => htmlNodeToText(child, preserveLines, depth + 1, skipNodes)).join("");
+  if (tag === "strong" || tag === "b") return content.trim() ? "**" + content.trim() + "**" : content;
+  if (tag === "em" || tag === "i") return content.trim() ? "*" + content.trim() + "*" : content;
   if (/^h[1-6]$/.test(tag)) {
     return "\n\n" + "#".repeat(Number(tag[1])) + " " + content.trim().replace(/\s+/g, " ") + "\n\n";
   }
-  if (tag === "li") return "\n- " + content.trim() + "\n";
+  if (tag === "li") {
+    const siblings = node.parentNode?.childNodes?.filter(child => child.tagName === "li") ?? [];
+    const prefix = node.parentNode?.tagName === "ol" ? (siblings.indexOf(node) + 1) + ". " : "- ";
+    return "\n" + prefix + content.trim() + "\n";
+  }
   if (tag === "td" || tag === "th") return " " + content.trim() + " ";
   if (tag === "blockquote") {
     return "\n\n" + content.trim().split("\n").filter(Boolean).map(line => "> " + line).join("\n") + "\n\n";
@@ -163,10 +184,25 @@ function htmlNodeToText(node, preserveLines, depth = 0) {
   return BLOCK_TAGS.has(tag) ? "\n\n" + content.trim() + "\n\n" : content;
 }
 
-function htmlToMarkdown(text) {
+function tidyMarkdown(value) {
+  return value.replace(/\n[ \t]+\n/g, "\n\n").replace(/\n{3,}/g, "\n\n").trim();
+}
+
+function htmlDocument(text) {
   const document = parse(text, { scriptingEnabled: false });
   const source = findTag(document, "main") ?? findTag(document, "body") ?? document;
-  return htmlNodeToText(source, false).replace(/\n[ \t]+\n/g, "\n\n").replace(/\n{3,}/g, "\n\n").trim();
+  const title = findTag(document, "title");
+  const heading = findTag(source, "h1");
+  return {
+    document, source,
+    documentTitle: title ? plainNodeText(title).trim() : "",
+    headingTitle: heading ? plainNodeText(heading).trim() : "",
+  };
+}
+
+function htmlToMarkdown(text) {
+  const { source } = htmlDocument(text);
+  return tidyMarkdown(htmlNodeToText(source, false));
 }
 
 function sanitizeMarkdownText(markdown) {
@@ -175,6 +211,180 @@ function sanitizeMarkdownText(markdown) {
     return htmlNodeToText(parseFragment(markdown, { scriptingEnabled: false }), true).trim();
   }
   return markdown;
+}
+
+function textDayHeader(value) {
+  const text = value.trim().replace(/\s+/g, " ");
+  const match = /^(?:(?:lecci[oó]n|lesson)\s+\d{1,2}\s*[|:—–-]?\s*)?(?:d[ií]a\s+([1-7])\s*[|:—–-]?\s*)?(s[aá]bado|domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|saturday|sunday|monday|tuesday|wednesday|thursday|friday)\b(.*)$/i.exec(text);
+  if (!match) {
+    const ordinal = /^(?:d[ií]a)\s+([1-7])\b(.*)$/i.exec(text);
+    if (!ordinal) return null;
+    return { dayId: DAYS[Number(ordinal[1]) - 1], title: "" };
+  }
+  const dayId = DAY_NAMES.get(normalizedWord(match[2]));
+  const suffix = match[3].trim();
+  if (!dayId) return null;
+  const titled = /^(?:[:|—–-]\s*)(.+)$/.exec(suffix);
+  if (titled) return { dayId, title: titled[1].trim() };
+  const date = new RegExp("^(?:[0-9]{1,2}(?:[.º°])?(?:\\s+de)?\\s+(?:" + MONTHS.join("|") + ")(?:\\s+de\\s+[0-9]{4})?)(.*)$", "i").exec(normalizedWord(suffix));
+  const trailing = date?.[1]?.trim();
+  const titledAfterDate = trailing && /^(?:[:|—–-]\s*)(.+)$/.exec(trailing);
+  return { dayId, title: titledAfterDate?.[1]?.trim() ?? "" };
+}
+
+function elementText(node) {
+  return plainNodeText(node).replace(/\s+/g, " ").trim();
+}
+
+function cardElements(root) {
+  const candidates = [];
+  function visit(node) {
+    if (hidden(node) || DROP_TAGS.has(node.tagName)) return;
+    const attributes = Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value]));
+    const classes = (attributes.class ?? "").toLowerCase().split(/\s+/);
+    const roleCard = ["article", "section", "div"].includes(node.tagName) && classes.includes("card");
+    const daySection = ["article", "section", "div"].includes(node.tagName) &&
+      (Object.keys(attributes).some(name => /^data-day$/i.test(name)) || classes.some(name => /^(?:lesson-)?day(?:-card|-section)?$/.test(name)));
+    if (roleCard || daySection) {
+      candidates.push(node);
+      return;
+    }
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(root);
+  const articles = candidates.filter(node => node.tagName === "article");
+  const preferred = articles.length ? articles : candidates;
+  return preferred.filter(node => {
+    const classes = Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value])).class ?? "";
+    const heading = ["h1", "h2", "h3"].map(name => findTag(node, name)).find(Boolean);
+    const headingText = normalizedWord(heading ? elementText(heading) : "");
+    return !/(?:credits?|creditos?|copyright|table.of.contents|indice)/i.test(classes) &&
+      !/^(?:contenido|indice|tabla de contenido|tabla de contenidos)$/.test(headingText);
+  });
+}
+
+function dayInformation(card) {
+  const attributes = Object.fromEntries((card.attrs ?? []).map(({ name, value }) => [name.toLowerCase(), value]));
+  const dataDay = attributes["data-day"];
+  const attrDay = dataDay && marker(dataDay);
+  const whole = elementText(card);
+  const textMarker = textDayHeader(whole.slice(0, 190));
+  const info = textMarker ?? (attrDay?.suggestedDayId ? { dayId: attrDay.suggestedDayId, title: "" } : null);
+  const headingNodes = [];
+  function collect(node) {
+    if (hidden(node) || DROP_TAGS.has(node.tagName)) return;
+    if (/^h[1-6]$/.test(node.tagName ?? "")) headingNodes.push(node);
+    for (const child of node.childNodes ?? []) collect(child);
+  }
+  collect(card);
+  const dateNode = (card.childNodes ?? []).find(child => {
+    const label = elementText(child);
+    return label.length <= 220 && Boolean(textDayHeader(label));
+  });
+  let titleNode;
+  let title = info?.title ?? "";
+  for (const heading of headingNodes) {
+    const label = elementText(heading);
+    const labelInfo = textDayHeader(label);
+    if (labelInfo) {
+      if (!title && labelInfo.title) title = labelInfo.title;
+      if (!dateNode && !titleNode) titleNode = heading;
+      continue;
+    }
+    if (/^para memorizar\s*:?$/i.test(normalizedWord(label))) continue;
+    if (!titleNode) {
+      titleNode = heading;
+      if (!title) title = label;
+    }
+    break;
+  }
+  return { dayId: info?.dayId, dateNode, titleNode, title: title.slice(0, 170) };
+}
+
+function orderedCardDays(information) {
+  if (information.length !== 7) return information.map((item, index) => item.dayId ?? DAYS[index]);
+  const explicit = information.map(item => item.dayId);
+  const knownIndexes = explicit.flatMap((day, index) => day ? [{ index, day: DAYS.indexOf(day) }] : []);
+  if (knownIndexes.some(({ day }) => day < 0) || knownIndexes.some((item, index) => index > 0 && item.day <= knownIndexes[index - 1].day)) {
+    return explicit;
+  }
+  const missing = DAYS.filter(day => !explicit.includes(day));
+  let cursor = 0;
+  return information.map((item, index) => {
+    if (item.dayId) return item.dayId;
+    while (cursor < missing.length && knownIndexes.some(known => known.day === DAYS.indexOf(missing[cursor]) && known.index < index)) cursor++;
+    return missing[cursor++] ?? DAYS[index];
+  });
+}
+
+function introductionDocument(name, title, lesson) {
+  if (lesson?.suggestedLessonNumber) return false;
+  const source = normalizedWord(String(name).split(/[\\/]/).at(-1) + " " + title);
+  return /(?:^|[^a-z])(?:intro|introduccion|introduction)(?:$|[^a-z])/.test(source);
+}
+
+function lessonTitleFrom(title, lessonNumber) {
+  let value = title.trim();
+  if (lessonNumber) value = value.replace(new RegExp("^(?:leccion|lesson)\\s+(?:n(?:[o.º]|umero)*\\s*)?" + lessonNumber + "\\s*[:|—–-]?\\s*", "i"), "");
+  return value.replace(/\s*(?:[|—–-])\s*(?:para el|semana del)\b.*$/i, "").trim().slice(0, 180);
+}
+
+function structuredHtml(text, name, context) {
+  const parsed = htmlDocument(text);
+  const title = parsed.documentTitle || parsed.headingTitle;
+  const documentContext = { ...context, ...marker(parsed.documentTitle), ...marker(parsed.headingTitle) };
+  const intro = introductionDocument(name, title, documentContext);
+  const cards = cardElements(parsed.source);
+  if (intro) {
+    const article = cards.find(node => node.tagName === "article") ??
+      (cards.length === 1 ? cards[0] : findTag(parsed.source, "article"));
+    if (article) {
+      const info = dayInformation(article);
+      const labelNode = (article.childNodes ?? []).find(node => normalizedWord(elementText(node)) === "introduccion");
+      const skip = new Set([info.dateNode, info.titleNode, labelNode].filter(Boolean));
+      const body = tidyMarkdown((article.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip)).join(""));
+      return {
+        context: documentContext,
+        introduction: true,
+        lessonTitle: title,
+        fragments: [{ location: "Documento · Introducción del trimestre", title: info.title || "Introducción",
+          text: body || elementText(article), suggestedContentType: "quarter-introduction" }],
+      };
+    }
+  }
+  if (cards.length >= 5) {
+    const information = cards.map(dayInformation);
+    const identifiedDays = new Set(information.map(item => item.dayId).filter(Boolean));
+    if (identifiedDays.size >= 2 || cards.length === 7 || documentContext.suggestedLessonNumber && cards.length >= 5) {
+      const dayIds = orderedCardDays(information);
+      const lessonNumber = documentContext.suggestedLessonNumber;
+      const lessonTitle = lessonTitleFrom(title, lessonNumber);
+      const fragments = cards.map((card, index) => {
+        const info = information[index];
+        const skip = new Set([info.dateNode, info.titleNode].filter(Boolean));
+        const body = tidyMarkdown((card.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip)).join(""));
+        const dayId = dayIds[index];
+        const dayName = dayId ? dayId[0].toUpperCase() + dayId.slice(1) : "Día " + (index + 1);
+        return {
+          location: "Documento · " + dayName,
+          title: info.title || (dayId === "sabado" && lessonTitle ? "Sábado: " + lessonTitle : dayName),
+          text: body || elementText(card),
+          ...(dayId && { suggestedDayId: dayId }),
+          ...(lessonNumber && { suggestedLessonNumber: lessonNumber }),
+          ...(index === 0 && lessonTitle && { suggestedLessonTitle: lessonTitle }),
+        };
+      });
+      const completeDays = new Set(dayIds.filter(Boolean));
+      return {
+        context: documentContext,
+        lesson: true, lessonNumber, lessonTitle, fragments,
+        warnings: cards.length === 7 && completeDays.size === 7 ? [] : [
+          "Se detectaron " + completeDays.size + " de 7 días" + (cards.length === 7 ? ". Revisa las secciones sin día reconocido." : " en " + cards.length + " secciones. Una lección completa debe tener siete."),
+        ],
+      };
+    }
+  }
+  return { context: documentContext, introduction: false, lesson: false, fragments: null, documentTitle: title };
 }
 
 function sectionize(value, context, { location, pdf = false, plaintext = false, single = false }) {
@@ -295,15 +505,17 @@ function referenceSuggestions(text) {
 }
 
 function suggestedKeyVerse(text) {
-  const match = /(?:^|\n)[ \t]*(?:#+[ \t]*)?(?:para memorizar|vers[ií]culo (?:clave|para memorizar)|texto de memoria)\b[ \t:]*([^\n]*)/i.exec(text);
+  const source = text.replace(/\*\*([^*\n]+)\*\*/g, "$1").replace(/__([^_\n]+)__/g, "$1");
+  const match = /(?:^|\n)[ \t]*(?:#+[ \t]*)?(?:para memorizar|vers[ií]culo (?:clave|para memorizar)|texto de memoria)\b[ \t:]*([^\n]*)/i.exec(source);
   if (!match) return undefined;
-  const nextParagraph = text.slice(match.index + match[0].length).trimStart().split("\n\n", 1)[0];
+  const nextParagraph = source.slice(match.index + match[0].length).trimStart().split("\n\n", 1)[0];
   const candidate = (match[1].trim() || nextParagraph).trim().replace(/^>\s*/, "").slice(0, 950);
   const references = findBibleReferenceMatches(candidate);
   if (references.length !== 1) return undefined;
   const [{ index, length, reference }] = references;
-  const verseText = candidate.slice(0, index).trim().replace(/^["“«]+|["”»(\s]+$/g, "");
-  const trailing = candidate.slice(index + length).replace(/[.)"”»\s]/g, "");
+  const verseText = candidate.slice(0, index).trim()
+    .replace(/^["“«*\s]+|["”»*_()\s]+$/g, "").trim();
+  const trailing = candidate.slice(index + length).replace(/[.)"”»*_*\s]/g, "");
   if (verseText.length < 8 || trailing) return undefined;
   return { text: verseText, reference: reference.display };
 }
@@ -319,7 +531,7 @@ function boundedFragments(fragments, warnings) {
     const clipped = text.length < fragment.text.length;
     const verse = suggestedKeyVerse(text);
     output.push({
-      ...fragment, text, referenceSuggestions: referenceSuggestions(text),
+      ...fragment, text, referenceSuggestions: referenceSuggestions([fragment.title, text].filter(Boolean).join("\n")),
       ...(verse && { suggestedKeyVerse: verse }),
       ...(clipped && { warnings: [...(fragment.warnings ?? []), "El fragmento es demasiado extenso. Divide el original para recuperar el resto."] }),
     });
@@ -330,6 +542,7 @@ function boundedFragments(fragments, warnings) {
 
 export async function extractContent({ kind, bytes, name, url, contentType = "" }, extractPdf) {
   let fragments;
+  let sourceLessonNumber;
   const warnings = [];
   const adventech = url && adventechPath(url);
   const originUrl = url?.href;
@@ -344,9 +557,21 @@ export async function extractContent({ kind, bytes, name, url, contentType = "" 
     );
   } else {
     const text = decodeText(bytes, contentType);
-    const normalized = kind === "html" ? htmlToMarkdown(text) : sanitizeMarkdownText(text);
+    const context = { ...marker(name), ...adventech };
+    sourceLessonNumber = context.suggestedLessonNumber;
+    const structure = kind === "html" ? structuredHtml(text, name, context) : null;
+    Object.assign(context, structure?.context ?? {});
+    sourceLessonNumber = structure?.lessonNumber ?? context.suggestedLessonNumber;
+    if (structure?.fragments) {
+      fragments = structure.fragments.map(fragment => ({ ...context, ...fragment }));
+      warnings.push(...(structure.warnings ?? []));
+    }
+    const normalized = kind === "html" ? (structure?.fragments ? "" : htmlToMarkdown(text)) : sanitizeMarkdownText(text);
+    if (structure?.fragments) {
+      // Structured cards preserve the editorial day boundaries before HTML becomes Markdown.
+    } else {
     const content = kind === "markdown" ? frontmatter(normalized) : { markdown: normalized, metadata: {} };
-    const context = { ...marker(name), ...marker(content.metadata.title ?? ""), ...adventech };
+    Object.assign(context, marker(content.metadata.title ?? ""), adventech);
     const date = normalizedDate(content.metadata.date ?? "");
     if (date) context.suggestedDate = date;
     const lesson = Number(content.metadata.lesson);
@@ -358,9 +583,13 @@ export async function extractContent({ kind, bytes, name, url, contentType = "" 
       plaintext: kind === "text", single: Boolean(adventech),
     });
     if (fragments.length === 1 && content.metadata.title) fragments[0].title = content.metadata.title.slice(0, 170);
+    }
   }
   if (!fragments.length && !warnings.length) warnings.push("No se reconoció contenido utilizable. Conserva el original y pega el texto para asignarlo manualmente.");
-  return { fragments: boundedFragments(fragments, warnings), warnings };
+  return {
+    fragments: boundedFragments(fragments, warnings), warnings,
+    ...(sourceLessonNumber && { sourceLessonNumber }),
+  };
 }
 
 function escapeHtml(value) {

@@ -79,6 +79,9 @@ function importInputs(form, target) {
   ];
   const limit = target?.level === "quarter" ? 98 : 12;
   if (!sources.length || sources.length > limit) throw new Error("La importación admite de 1 a " + limit + " fuentes.");
+  if (["introduction", "lesson", "day"].includes(target?.element) && sources.length !== 1) {
+    throw new Error("Para importar una introducción, una lección o un día, usa una sola fuente. Para varias lecciones, elige Trimestre completo.");
+  }
   if (form.get("index") === "true" && (urls.length !== 1 || files.length || text)) {
     throw new Error("Para explorar un índice, pega solo el enlace de esa página.");
   }
@@ -144,8 +147,10 @@ function applied(state, job, assignments) {
   const targets = new Set();
   let snapshot = state.draft.snapshot;
   for (const assignment of assignments) {
-    const key = [assignment.quarterId, assignment.lessonId, assignment.dayId].join("/");
-    if (targets.has(key)) throw new Error("Asigna un solo fragmento a cada día.");
+    const key = assignment.contentType === "quarter-introduction"
+      ? assignment.quarterId + "/introduction"
+      : [assignment.quarterId, assignment.lessonId, assignment.dayId].join("/");
+    if (targets.has(key)) throw new Error("Asigna un solo fragmento a cada destino.");
     targets.add(key);
     snapshot = assignImportedFragment(snapshot, job, assignment);
   }
@@ -366,10 +371,12 @@ export async function createBrowserRequest() {
         if (operation === "apply") return saved(applied(state, getJob(state, jobId), data.assignments));
         const snapshot = state.draft.snapshot;
         const target = jobId === "adventech" ? data.target : data.has("target") ? JSON.parse(data.get("target")) : undefined;
+        const elementLevel = { introduction: "quarter", quarter: "quarter", lesson: "week", day: "day" };
         if (target && (!["quarter", "week", "day"].includes(target.level) || !snapshot.quarters[target.quarterId] ||
+          (target.element && elementLevel[target.element] !== target.level) ||
           target.level !== "quarter" && !snapshot.quarters[target.quarterId].lessons.some(lesson => lesson.id === target.lessonId &&
             (target.level !== "day" || lesson.days.some(day => day.id === target.dayId))))) {
-          throw new Error("Selecciona el trimestre, la lección o el día que quieras importar.");
+          throw new Error("Selecciona la introducción, la lección completa o el día que quieras importar.");
         }
         const sources = jobId === "adventech" ? adventechLessonUrls(data).map(url => ({ name: url, url })) : importInputs(data, target);
         const job = await buildJob(vault, sources, download, snapshot, target);

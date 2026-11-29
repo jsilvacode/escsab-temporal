@@ -3,8 +3,13 @@ import { EventEmitter } from "node:events";
 import { readFile } from "node:fs/promises";
 import { Readable } from "node:stream";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { loadSnapshot } from "../lib/catalog.mjs";
 import { adventechLessonUrls, ingestItem, isPublicAddress, prepareArticle, validateAsset, validateImportUrl } from "../lib/ingest.mjs";
 import { createImportDownloader } from "../lib/ingest-remote.mjs";
+import { importDestination } from "../lib/lesson-import.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
 
 function testDownloader(resultByPath, answers = [{ address: "93.184.216.34", family: 4 }]) {
   const requests = [];
@@ -52,11 +57,70 @@ test("un HTML local conserva lo que lee el editor y segmenta lección, días y r
   assert.equal(saturday.suggestedLessonNumber, 4);
   assert.equal(saturday.suggestedDayId, "sabado");
   assert.equal(saturday.suggestedDate, "2027-01-02");
-  assert.equal(saturday.text, "Estudia Génesis 1:1 & Juan 3:16.");
+  assert.equal(saturday.text, "Estudia **Génesis 1:1** & Juan 3:16.");
   assert.deepEqual(saturday.referenceSuggestions, ["Génesis 1:1", "Juan 3:16"]);
   assert.equal(sunday.suggestedDayId, "domingo");
   assert.equal(sunday.suggestedDate, "2027-01-03");
   assert.equal(sunday.text, "> Salmos 23:1");
+});
+
+test("HTML editorial de lección separa siete bloques y conserva título, subtítulos, referencias y versículo clave", async () => {
+  const days = ["Sábado 2 de enero", "Domingo 3 de enero", "Lunes 4 de enero", "Martes 5 de enero",
+    "Miércoles 6 de enero", "Jueves 7 de enero", "Viernes 8 de enero"];
+  const cards = days.map((day, index) => `<article class="card">${day}` +
+    (index === 0 ? '<p><strong>LEE PARA EL ESTUDIO DE ESTA SEMANA:</strong> Daniel 2:28; Mateo 24:15.</p>' +
+      '<h3><strong>PARA MEMORIZAR:</strong></h3><p>«El misterio que el rey demanda» ' +
+      '<a href="https://biblia.example/Daniel/2/27-28">(Dan. 2:27-28)</a>.</p>' :
+      `<h2>${index === 1 ? "Resumen histórico" : "Estudio del día " + index}</h2><h3>Idea principal</h3>` +
+      `<p>Lee <a href="https://biblia.example/Juan/3/16">Juan 3:16</a> y considera <em>la promesa</em>.</p>` ) +
+    '</article>').join("");
+  const result = await ingestItem({ name: "leccion 1.html", text:
+    '<!doctype html><html><head><title>Lección 1: El principio</title></head><body>' +
+    '<header><h1>EL PRINCIPIO</h1></header>' + cards + '<script>día falso</script></body></html>' });
+
+  assert.equal(result.kind, "html");
+  assert.equal(result.sourceLessonNumber, 1);
+  assert.deepEqual(result.warnings, []);
+  assert.equal(result.fragments.length, 7);
+  assert.deepEqual(result.fragments.map(item => item.suggestedDayId),
+    ["sabado", "domingo", "lunes", "martes", "miercoles", "jueves", "viernes"]);
+  assert.equal(result.fragments[0].title, "Sábado: EL PRINCIPIO");
+  assert.equal(result.fragments[0].suggestedLessonTitle, "EL PRINCIPIO");
+  assert.deepEqual(result.fragments[0].suggestedKeyVerse, {
+    text: "El misterio que el rey demanda", reference: "Dan. 2:27-28",
+  });
+  assert.deepEqual(result.fragments[0].referenceSuggestions, ["Daniel 2:28", "Mateo 24:15", "Dan. 2:27-28"]);
+  assert.equal(result.fragments[1].title, "Resumen histórico");
+  assert.match(result.fragments[1].text, /### Idea principal/);
+  assert.match(result.fragments[1].text, /\*la promesa\*/);
+  assert.ok(result.fragments.every(item => !item.text.includes("día falso")));
+
+  const snapshot = loadSnapshot(root);
+  const target = { quarterId: "2026-q4", level: "week", lessonId: snapshot.quarters["2026-q4"].lessons[0].id };
+  const destinations = result.fragments.map(fragment => importDestination(snapshot, target, fragment));
+  assert.deepEqual(destinations.map(item => item?.dayId), ["sabado", "domingo", "lunes", "martes", "miercoles", "jueves", "viernes"]);
+});
+
+test("HTML de introducción extrae el artículo, omite índice y créditos y reconoce sus referencias", async () => {
+  const result = await ingestItem({ name: "intro.html", text: [
+    "<!doctype html><html><head><title>Trimestre · Introducción y contenido</title></head><body>",
+    "<header><h1>Guía de estudio</h1></header>",
+    '<section class="card"><h2>Contenido</h2><a href="#semana-1">Lección 1</a></section>',
+    '<article class="card"><span>Introducción</span><h2>El aniversario del Mesías</h2>',
+    '<p>La promesa se anuncia en <strong>Daniel 9:24-27</strong>.</p>',
+    '<h3>Un llamado</h3><p>Lee <a href="https://biblia.example/Apocalipsis/1/18">Apocalipsis 1:18</a>.</p></article>',
+    '<section class="card credits-card">créditos que no son parte de la lectura</section>',
+    "</body></html>",
+  ].join("") });
+
+  assert.equal(result.fragments.length, 1);
+  const [intro] = result.fragments;
+  assert.equal(intro.suggestedContentType, "quarter-introduction");
+  assert.equal(intro.title, "El aniversario del Mesías");
+  assert.match(intro.text, /\*\*Daniel 9:24-27\*\*/);
+  assert.match(intro.text, /### Un llamado/);
+  assert.doesNotMatch(intro.text, /Contenido|Lección 1|créditos|Introducción/);
+  assert.deepEqual(intro.referenceSuggestions, ["Daniel 9:24-27", "Apocalipsis 1:18"]);
 });
 
 test("Markdown de archivo lee metadatos y detecta un versículo clave con referencia", async () => {

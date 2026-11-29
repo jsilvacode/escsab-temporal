@@ -94,26 +94,28 @@ export function importView(ctx) {
 }
 
 function newImport(ctx, onJob) {
-  const scope = select("importLevel", [["quarter", "Trimestre completo"], ["week", "Una lección"], ["day", "Un día"]],
-    ctx.selection.importLevel ?? "quarter");
+  const scope = select("importLevel", [["introduction", "Introducción del trimestre"], ["week", "Lección completa"],
+    ["quarter", "Trimestre completo · intro + 13 lecciones"], ["day", "Un día"]], ctx.selection.importLevel ?? "week");
   const destination = catalogTarget(ctx, { lessons: true, days: true });
+  const fileInput = input("files", "", {
+    type: "file", multiple: false, accept: ".pdf,.html,.htm,.md,.markdown,.txt",
+  });
   function showDestination() {
-    destination.lesson.closest("label").hidden = scope.value === "quarter";
+    destination.lesson.closest("label").hidden = !["week", "day"].includes(scope.value);
     destination.day.closest("label").hidden = scope.value !== "day";
+    fileInput.multiple = scope.value === "quarter";
   }
   scope.addEventListener("change", showDestination);
   showDestination();
   const fields = el("div", { class: "stack-compact" },
-    field("Archivos PDF, HTML y Markdown", input("files", "", {
-      type: "file", multiple: true, accept: ".pdf,.html,.htm,.md,.markdown,.txt",
-    }), { help: "Puedes combinar formatos en un solo trabajo." }),
+    field("Archivo de origen", fileInput, { help: "Sube una introducción o una lección completa por separado. El CMS divide la lección en sus siete días. Para cargar las 14 partes juntas, elige el trimestre completo." }),
     field("URL de origen", area("urls", ctx.selection.importUrl ?? "", { rows: "2", placeholder: "Un enlace HTTPS por línea" }),
       { help: ctx.capabilities.browser ? "Si la página limita el acceso, sube el archivo guardado en tu equipo."
         : "Se detecta el contenido. Para habilitar un dominio, usa Fuentes y horarios." }),
     ctx.capabilities.browser ? checkbox("index", "Buscar documentos en esta página") : null,
     field("Texto o Markdown pegado", area("text", "", { rows: "3" })));
   const form = bindForm(el("form", { class: "stack", enctype: "multipart/form-data" },
-    ctx.capabilities.browser ? [field("Alcance de la importación", scope), destination.node] : null,
+    [field("Qué vas a cargar", scope), destination.node],
     el("div", { class: "file-box" }, fields),
     el("div", { class: "row" }, button("Analizar fuentes", { type: "submit", lead: "import" }),
       el("span", { class: "muted small" }, "Los originales quedan guardados en privado."))),
@@ -122,16 +124,25 @@ function newImport(ctx, onJob) {
     const urls = String(data.get("urls") ?? "").trim();
     const text = String(data.get("text") ?? "").trim();
     if (!files.length && !urls && !text) throw new Error("Agrega al menos un archivo, un enlace o texto.");
+    const urlCount = urls.split(/\r?\n/).map(value => value.trim()).filter(Boolean).length;
+    if (scope.value !== "quarter" && files.length + urlCount + Boolean(text) > 1) {
+      throw new Error("Para importar una introducción o una lección completa, usa una sola fuente. Para varias lecciones, elige Trimestre completo.");
+    }
     const payload = new FormData();
     for (const file of files) payload.append("files", file);
     if (urls) payload.set("urls", urls);
     if (text) payload.set("text", text);
     payload.set("kind", "auto");
-    const target = { ...destination.selection(), level: scope.value };
-    if (ctx.capabilities.browser) {
-      payload.set("target", JSON.stringify(target));
-      if (data.has("index")) payload.set("index", "true");
-    }
+    const selection = destination.selection();
+    const target = {
+      year: selection.year, quarterId: selection.quarterId,
+      level: scope.value === "introduction" ? "quarter" : scope.value,
+      element: ({ introduction: "introduction", week: "lesson", quarter: "quarter", day: "day" })[scope.value],
+      ...(["week", "day"].includes(scope.value) ? { lessonId: selection.lessonId } : {}),
+      ...(scope.value === "day" ? { dayId: selection.dayId } : {}),
+    };
+    payload.set("target", JSON.stringify(target));
+    if (ctx.capabilities.browser && data.has("index")) payload.set("index", "true");
     messages.replaceChildren(feedback(ctx.capabilities.browser ? "Analizando las fuentes. Un PDF escaneado puede tardar varios minutos…" : "Registrando las fuentes…"));
     const { job } = await ctx.draftRequest("import", { method: "POST", data: payload });
     const outcome = {
@@ -140,7 +151,7 @@ function newImport(ctx, onJob) {
     }[job.status];
     messages.replaceChildren(feedback(...(outcome ??
       [ctx.capabilities.browser ? "Fuentes analizadas." : "Trabajo registrado en la cola.", "success"])));
-    await onJob(job, ctx.capabilities.browser ? { ...target, importLevel: scope.value } : undefined);
+    await onJob(job, { ...target, importLevel: scope.value });
   });
   const target = catalogTarget(ctx);
   const guided = bindForm(el("form", { class: "stack-compact" }, target.node,
@@ -175,7 +186,9 @@ function importDetail(ctx, job) {
       const part = importFragment(ctx, fragment, itemIndex, fragmentIndex, selected, job.target);
       fragments.push(part.node);
       const hint = fragment.destination;
-      if (hint) {
+      if (fragment.suggestedContentType === "quarter-introduction") {
+        suggested.push({ choose: part.selectSuggested });
+      } else if (hint) {
         const key = [hint.quarterId, hint.lessonId, hint.dayId].join("/");
         suggested.push({ key, choose: part.selectSuggested });
         suggestedCounts.set(key, (suggestedCounts.get(key) ?? 0) + 1);
@@ -200,6 +213,8 @@ function importDetail(ctx, job) {
         fragments,
         !fragments.length && result && !item.error ? empty("Sin fragmentos. Revisa el archivo original.") : null)));
   }
+  const structure = importStructure(ctx, job);
+  if (structure) form.append(structure);
   if (busyJobs.has(job.status)) form.append(feedback("El trabajo sigue en curso."));
   if (job.error) form.append(feedback(typeof job.error === "string" ? job.error : job.error.message, "error"));
   form.append(run);
@@ -214,7 +229,8 @@ function importDetail(ctx, job) {
     bindForm(form, async () => {
       if (!selected.size) throw new Error("Selecciona los fragmentos que deseas aplicar.");
       const assignments = [...selected.values()].map(read => read());
-      const targets = new Set(assignments.map(item => [item.quarterId, item.lessonId, item.dayId].join("/")));
+      const targets = new Set(assignments.map(item => item.contentType === "quarter-introduction"
+        ? item.quarterId + "/introduction" : [item.quarterId, item.lessonId, item.dayId].join("/")));
       if (targets.size !== assignments.length) throw new Error("Asignaste más de un fragmento al mismo día. Combina el texto o elige otro destino.");
       await ctx.draftRequest("import/" + encodeURIComponent(job.id) + "/apply", {
         method: "POST", data: { version: ctx.draft.version, assignments },
@@ -223,17 +239,65 @@ function importDetail(ctx, job) {
       if (assignments.length === 1) {
         const [assignment] = assignments;
         ctx.selection.quarterId = assignment.quarterId;
-        ctx.selection.lessonId = assignment.lessonId;
-        ctx.selection.dayId = assignment.dayId;
+        if (assignment.lessonId) ctx.selection.lessonId = assignment.lessonId;
+        if (assignment.dayId) ctx.selection.dayId = assignment.dayId;
       }
       await ctx.refreshDraft();
-      ctx.notify(assignments.length === 1 ? "Fragmento guardado en la lección." : assignments.length + " fragmentos guardados en las lecciones.");
+      ctx.notify(assignments.length === 1
+        ? assignments[0].contentType === "quarter-introduction" ? "Introducción del trimestre guardada." : "Fragmento guardado en la lección."
+        : assignments.length + " fragmentos guardados en el borrador.");
     });
   }
   return card("Resultado de la importación", form, { action: jobStatus(job.status) });
 }
 
+function importStructure(ctx, job) {
+  const target = job.target;
+  if (!target) return null;
+  const quarter = ctx.draft.snapshot.quarters[target.quarterId];
+  const introduction = (job.items ?? []).flatMap(item => item.result?.fragments ?? [])
+    .filter(fragment => fragment.suggestedContentType === "quarter-introduction").length;
+  const fragments = (job.items ?? []).flatMap(item => item.result?.fragments ?? []);
+  if (target.element === "introduction") {
+    return card("Elemento detectado", el("div", { class: "structure-summary" }, el("p", {}, introduction
+      ? "Introducción del trimestre · lista para revisar y aplicar."
+      : "No se reconoció una introducción en el archivo cargado.")));
+  }
+  if (target.element === "lesson") {
+    const lesson = quarter?.lessons?.find(item => item.id === target.lessonId);
+    const days = new Set(fragments.flatMap(fragment => fragment.destination?.dayId ? [fragment.destination.dayId] : []));
+    const names = lesson?.days.filter(day => days.has(day.id)).map(day => day.dayName ?? day.id) ?? [];
+    return card("Lección detectada", el("div", { class: "structure-summary" },
+      el("p", {}, (lesson ? "Lección " + lesson.number : "Lección elegida") + " · " + days.size + " de 7 días detectados."),
+      names.length ? el("p", { class: "small muted" }, "Se distribuirán internamente: " + names.join(" · ") + ".") : null));
+  }
+  if (target.level !== "quarter") return null;
+  const lessons = new Map();
+  for (const item of job.items ?? []) {
+    const fragments = item.result?.fragments ?? [];
+    const sourceLesson = item.result?.sourceLessonNumber;
+    if (sourceLesson && !lessons.has(sourceLesson)) lessons.set(sourceLesson, new Set());
+    for (const fragment of fragments) {
+      const number = fragment.suggestedLessonNumber ?? sourceLesson;
+      if (!number) continue;
+      if (!lessons.has(number)) lessons.set(number, new Set());
+      if (fragment.suggestedDayId) lessons.get(number).add(fragment.suggestedDayId);
+    }
+  }
+  const rows = [el("p", {}, introduction
+    ? "Introducción del trimestre detectada."
+    : "No se detectó un archivo de introducción.")];
+  for (let number = 1; number <= 13; number++) {
+    const days = lessons.get(number)?.size ?? 0;
+    rows.push(el("p", { class: "small" }, "Lección " + number + " · " + days + " de 7 días"));
+  }
+  return card("Estructura detectada", el("div", { class: "structure-summary" }, rows));
+}
+
 function importFragment(ctx, fragment, item, index, selected, scope) {
+  if (fragment.suggestedContentType === "quarter-introduction") {
+    return importQuarterIntroduction(ctx, fragment, item, index, selected, scope);
+  }
   const key = item + ":" + index;
   const label = fragment.title || fragment.location || "Fragmento " + (index + 1);
   const proposed = fragment.destination;
@@ -261,6 +325,7 @@ function importFragment(ctx, fragment, item, index, selected, scope) {
     }
     const target = catalogTarget(ctx, { lessons: true, days: true });
     if (scope) target.reset(fragment.destination ?? scope);
+    const assignedAutomatically = ["week", "quarter"].includes(scope?.level) && Boolean(fragment.destination?.dayId);
     const q = ctx.draft.snapshot.quarters[target.quarter.value];
     const suggestedLesson = !scope && q?.lessons?.find(lesson => lesson.number === fragment.suggestedLessonNumber);
     if (suggestedLesson) {
@@ -272,6 +337,8 @@ function importFragment(ctx, fragment, item, index, selected, scope) {
     }
     const existing = el("div", { class: "preview" });
     const title = input("importedTitle", fragment.title || "");
+    const lessonTitle = fragment.suggestedLessonTitle
+      ? input("importedLessonTitle", fragment.suggestedLessonTitle) : null;
     const date = input("importedDate", scope ? fragment.destination?.date ?? "" : fragment.suggestedDate || "", { type: "date" });
     const text = area("importedText", fragment.text, { rows: "7" });
     const verse = input("importedVerseRef", fragment.suggestedKeyVerse?.reference?.display ?? fragment.suggestedKeyVerse?.reference ?? "");
@@ -293,17 +360,77 @@ function importFragment(ctx, fragment, item, index, selected, scope) {
         selected.set(key, () => ({
           item, fragment: index, quarterId: target.quarter.value, lessonId: target.lesson.value, dayId: target.day.value,
           title: title.value.trim() || undefined, date: date.value || undefined, contentMarkdown: text.value,
+          lessonTitle: lessonTitle?.value.trim() || undefined,
           keyVerseReference: verse.value.trim() || undefined, keyVerseText: verseText.value.trim() || undefined,
         }));
       } else selected.delete(key);
     });
-    details = el("div", { class: "stack" }, pick, target.node,
+    const destinationInfo = fragment.destination && namedDay
+      ? el("p", { class: "muted small" }, "Se guardará automáticamente en Lección " + (suggestedLesson?.number ?? fragment.suggestedLessonNumber ?? "") + " · " + namedDay + ".")
+      : null;
+    if (assignedAutomatically) target.node.hidden = true;
+    details = el("div", { class: "stack" }, pick, target.node, destinationInfo,
       el("div", { class: "editor-grid" }, source,
         el("div", { class: "stack-compact" }, el("h3", {}, "Lectura actual del destino"), existing)),
-      el("div", { class: "form-grid" }, field("Título propuesto", title), field("Fecha propuesta", date),
+      el("div", { class: "form-grid" }, lessonTitle ? field("Título de la lección", lessonTitle) : null,
+        field("Título del día", title), field("Fecha", date),
         field("Texto que se guardará", text, { wide: true })),
       el("details", { class: "disclosure" }, el("summary", {}, "Versículo clave"),
         el("div", { class: "form-grid" }, field("Referencia", verse), field("Texto", verseText))));
+    entry.append(details);
+  };
+  entry.addEventListener("toggle", () => { if (entry.open) open(); });
+  return { node: entry, selectSuggested() {
+    open();
+    if (!applyToggle) return;
+    applyToggle.checked = true;
+    applyToggle.dispatchEvent(new Event("change"));
+  } };
+}
+
+function importQuarterIntroduction(ctx, fragment, item, index, selected, scope) {
+  const key = item + ":" + index;
+  const entry = el("details", { class: "disclosure" }, el("summary", {}, "Introducción del trimestre"));
+  let details;
+  let applyToggle;
+  const open = () => {
+    if (details) return;
+    const source = el("div", { class: "stack-compact" },
+      el("h3", {}, "Texto extraído"),
+      fragment.location ? el("p", { class: "muted small" }, fragment.location) : null,
+      el("div", { class: "preview" }, readingPreview(fragment.text)), referencesList(fragment.referenceSuggestions),
+      fragment.warnings?.length ? feedback("Puntos a confirmar", "warn", fragment.warnings) : null);
+    if (!ctx.canEdit) {
+      details = source;
+      entry.append(details);
+      return;
+    }
+    const target = catalogTarget(ctx, { lessons: false });
+    if (scope) target.reset(scope);
+    const quarter = () => ctx.draft.snapshot.quarters[target.quarter.value];
+    const subtitle = input("importedTitle", fragment.title || "");
+    const text = area("importedText", fragment.text, { rows: "12" });
+    const existing = el("div", { class: "preview" });
+    const updatePreview = () => {
+      const current = quarter();
+      existing.replaceChildren(...readingPreview(current?.description ?? ""));
+    };
+    target.quarter.addEventListener("change", updatePreview);
+    updatePreview();
+    const pick = checkbox("choose", "Aplicar a la introducción del trimestre", false, { "data-fragment-toggle": key });
+    const toggle = pick.querySelector("input");
+    applyToggle = toggle;
+    toggle.addEventListener("change", () => {
+      if (toggle.checked) {
+        selected.set(key, () => ({ contentType: "quarter-introduction", item, fragment: index,
+          quarterId: target.quarter.value, title: subtitle.value.trim() || undefined, contentMarkdown: text.value }));
+      } else selected.delete(key);
+    });
+    details = el("div", { class: "stack" }, pick, target.node,
+      el("div", { class: "editor-grid" }, source,
+        el("div", { class: "stack-compact" }, el("h3", {}, "Introducción actual"), existing)),
+      el("div", { class: "form-grid" },
+        field("Subtítulo propuesto", subtitle), field("Texto que se guardará", text, { wide: true })));
     entry.append(details);
   };
   entry.addEventListener("toggle", () => { if (entry.open) open(); });

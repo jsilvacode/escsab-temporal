@@ -17,15 +17,32 @@ export function assignImportedFragment(snapshot, job, data) {
   const part = Number.isInteger(data.fragment) ? item?.result?.fragments[data.fragment] : null;
   if (!part) throw new CatalogError("Elige un fragmento extraído de esta importación.");
   const title = data.title ?? part.title;
+  const content = data.contentMarkdown ?? part.text;
+  if (data.contentType === "quarter-introduction" || part.suggestedContentType === "quarter-introduction") {
+    return applyChange(snapshot, "quarter.update", {
+      quarterId: data.quarterId,
+      description: content,
+      introduction: {
+        ...(title ? { subtitle: title } : {}),
+        contentSource: sourceMetadata(item, part),
+        studyReferences: referenceLabels([title, content].filter(Boolean).join("\n")),
+      },
+    });
+  }
   const date = data.date ?? (job.target ? undefined : part.suggestedDate);
   // The editor confirms the assignment. Only the parser generates reference objects.
-  return applyChange(snapshot, "day.update", {
+  let next = snapshot;
+  const lessonTitle = data.lessonTitle ?? part.suggestedLessonTitle;
+  if (lessonTitle) {
+    next = applyChange(next, "lesson.update", { quarterId: data.quarterId, lessonId: data.lessonId, title: lessonTitle });
+  }
+  return applyChange(next, "day.update", {
     quarterId: data.quarterId, lessonId: data.lessonId, dayId: data.dayId,
     ...(title ? { title } : {}), ...(date ? { date } : {}),
-    contentMarkdown: data.contentMarkdown ?? part.text,
+    contentMarkdown: content,
     ...(data.keyVerseText !== undefined || part.suggestedKeyVerse?.text ? { keyVerseText: data.keyVerseText ?? part.suggestedKeyVerse.text } : {}),
     ...(data.keyVerseReference !== undefined || part.suggestedKeyVerse?.reference ? { keyVerseReference: data.keyVerseReference ?? part.suggestedKeyVerse.reference } : {}),
-    studyReferences: data.studyReferences ?? referenceLabels(data.contentMarkdown ?? part.text),
+    studyReferences: data.studyReferences ?? referenceLabels([title, content].filter(Boolean).join("\n")),
     contentSource: sourceMetadata(item, part),
   });
 }
@@ -40,6 +57,8 @@ export function referenceLabels(text) {
 }
 
 export function importDestination(snapshot, scope, fragment) {
+  if (scope?.element === "introduction" ||
+    (scope?.element === "lesson" && fragment.suggestedContentType === "quarter-introduction")) return null;
   const quarter = snapshot.quarters[scope?.quarterId];
   if (!quarter) return null;
   const lessons = scope.level === "quarter" ? quarter.lessons : quarter.lessons.filter(lesson => lesson.id === scope.lessonId);
@@ -50,4 +69,13 @@ export function importDestination(snapshot, scope, fragment) {
       (scope.level === "week" || lesson.number === fragment.suggestedLessonNumber);
   }).map(day => ({ quarterId: quarter.id, year: quarter.year, lessonId: lesson.id, dayId: day.id, date: day.date })));
   return matching.length === 1 ? matching[0] : null;
+}
+
+export function suggestImportDestinations(result, snapshot, target) {
+  if (!target) return result;
+  result.fragments = result.fragments.map(fragment => {
+    const destination = importDestination(snapshot, target, fragment);
+    return destination ? { ...fragment, destination } : fragment;
+  });
+  return result;
 }

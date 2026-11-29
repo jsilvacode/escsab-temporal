@@ -264,6 +264,13 @@ function updateQuarter(quarter, data) {
       subtitle: ["El subtítulo", 500, true], author: ["El autor", 120, true],
       videoCaption: ["El texto del video", 300, true],
     });
+    if (Object.hasOwn(input, "contentSource")) intro.contentSource = publicSource(input.contentSource);
+    if (Object.hasOwn(input, "studyReferences")) {
+      intro.studyReferences = [...new Map(asArray(input.studyReferences, 150, "Las referencias")
+        .map(text => validatedReference(text, "La referencia bíblica"))
+        .map(reference => [JSON.stringify([reference.book, reference.chapter, reference.verseStart,
+          reference.verseEnd, reference.crossChapter]), reference])).values()];
+    }
     if (Object.hasOwn(input, "videoUrl")) {
       intro.videoUrl = asLink(input.videoUrl, { optional: true, name: "El enlace de video" });
     }

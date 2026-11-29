@@ -10,7 +10,7 @@ import { loadSnapshot } from "./lib/catalog.mjs";
 import { acceptChange, applyImport, createDraft, describeDraft, draftRow, listDrafts, liveSummary, requireDraftEditor, versionCheck, workflow } from "./lib/drafts.mjs";
 import { HttpError, json, originHeaders, readJson, requireCondition } from "./lib/http.mjs";
 import { adventechLessonUrls } from "./lib/ingest.mjs";
-import { approvedHosts, enqueueImport, getJob, listJobs, listSources, normalizeHost, originalForJob, processJob, receiveAsset, receiveImport, retryImport, runSource, saveSource, scheduleSources } from "./lib/jobs.mjs";
+import { approvedHosts, enqueueImport, getJob, listJobs, listSources, normalizeHost, originalForJob, processJob, receiveAsset, receiveImport, retryImport, runSource, saveSource, scheduleSources, validatedTarget } from "./lib/jobs.mjs";
 import { createPublisher } from "./lib/releases.mjs";
 import { openStore } from "./lib/store.mjs";
 
@@ -117,19 +117,20 @@ async function handleDraft({ request, response, store, root, publisher, user, se
   }
   if (action === "import" && !id2) {
     requireDraftEditor(user, row);
-    const items = await receiveImport(store, request);
+    const { items, target } = await receiveImport(store, request, JSON.parse(row.snapshot));
     requireDraftEditor(user, draftRow(store, id));
-    return json(response, 202, { job: enqueueImport(store, { draftId: id, userId: user.id, items }) });
+    return json(response, 202, { job: enqueueImport(store, { draftId: id, userId: user.id, items, target }) });
   }
   if (action === "import" && id2 === "adventech" && !subAction) {
     requireDraftEditor(user, row);
     const body = await readJson(request);
+    const target = validatedTarget(JSON.parse(row.snapshot), JSON.stringify(body.target));
     requireCondition(approvedHosts(store).includes("raw.githubusercontent.com"), 422, "Autoriza primero el dominio oficial de Adventech.");
     let urls;
     try { urls = adventechLessonUrls(body); }
     catch (error) { throw new HttpError(422, error.message); }
     const items = urls.map(url => ({ url, name: new URL(url).pathname.split("/").pop(), kind: "adventech", status: "queued" }));
-    return json(response, 202, { job: enqueueImport(store, { draftId: id, userId: user.id, items }) });
+    return json(response, 202, { job: enqueueImport(store, { draftId: id, userId: user.id, items, target }) });
   }
   if (action === "import" && subAction === "apply") {
     row = applyImport(store, user, id, requireId(id2), await readJson(request));

@@ -44,7 +44,7 @@ const schema = `
   CREATE TABLE jobs (
     id TEXT PRIMARY KEY, draft_id TEXT NOT NULL REFERENCES drafts(id), actor_id TEXT REFERENCES users(id),
     source_id TEXT REFERENCES sources(id), status TEXT NOT NULL, created_at TEXT NOT NULL,
-    updated_at TEXT NOT NULL, items TEXT NOT NULL
+    updated_at TEXT NOT NULL, items TEXT NOT NULL, target TEXT NOT NULL DEFAULT ''
   );
   CREATE INDEX jobs_pending ON jobs(status, created_at);
   CREATE TABLE releases (
@@ -64,8 +64,9 @@ export function openStore(dataDir, now = Date.now) {
   database.exec("BEGIN IMMEDIATE");
   try {
     const { user_version: version } = database.prepare("PRAGMA user_version").get();
-    if (version === 0) database.exec(`${schema} PRAGMA user_version = 1;`);
-    if (version > 1) throw new Error("Esta base requiere una versión más reciente del CMS.");
+    if (version === 0) database.exec(`${schema} PRAGMA user_version = 2;`);
+    else if (version === 1) database.exec("ALTER TABLE jobs ADD COLUMN target TEXT NOT NULL DEFAULT ''; PRAGMA user_version = 2;");
+    if (version > 2) throw new Error("Esta base requiere una versión más reciente del CMS.");
     database.exec("COMMIT");
   } catch (error) {
     database.exec("ROLLBACK");

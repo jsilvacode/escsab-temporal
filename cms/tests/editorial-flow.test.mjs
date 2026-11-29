@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { applyChange, applyDueActivation, chileDate, loadSnapshot } from "../lib/catalog.mjs";
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
-import { importDestination } from "../lib/lesson-import.mjs";
+import { assignImportedFragment, importDestination } from "../lib/lesson-import.mjs";
 import { createSandbox } from "../sandbox.mjs";
 import { scanIndexes } from "../sync-indexes.mjs";
 
@@ -50,6 +50,40 @@ test("un índice de lecciones conserva enlaces verificables y evita asignar dest
   assert.equal(importDestination(data, target, links[1].hint), null);
   assert.equal(importDestination(data, { ...target, level: "week", lessonId: day.lessonId }, { suggestedDayId: "martes" }).dayId, "martes");
   assert.equal(importDestination(data, { ...target, level: "day", lessonId: day.lessonId, dayId: "viernes" }, {}).dayId, "viernes");
+});
+
+test("la introducción y las lecturas HTML se aplican a sus destinos editoriales con referencias y procedencia", () => {
+  let snapshot = applyChange(loadSnapshot(root), "year.create", { year: 2027 });
+  snapshot = applyChange(snapshot, "quarter.create", {
+    year: 2027, quarterNumber: 1, startDate: "2027-01-02", title: "Grandes profecías",
+  });
+  const quarterId = "2027-q1";
+  const intro = {
+    suggestedContentType: "quarter-introduction", title: "El aniversario del Mesías",
+    location: "Documento · Introducción del trimestre", text: "Una promesa en Daniel 9:24-27.",
+  };
+  snapshot = assignImportedFragment(snapshot, {
+    target: { level: "quarter", quarterId },
+    items: [{ result: { name: "intro.html", kind: "html", sha256: "a".repeat(64), fragments: [intro] } }],
+  }, { contentType: "quarter-introduction", item: 0, fragment: 0, quarterId });
+  const quarter = snapshot.quarters[quarterId];
+  assert.equal(quarter.description, intro.text);
+  assert.equal(quarter.introduction.subtitle, intro.title);
+  assert.equal(quarter.introduction.studyReferences[0].display, "Daniel 9:24-27");
+  assert.equal(quarter.introduction.contentSource.file, "intro.html");
+  assert.equal(quarter.introduction.contentSource.reviewStatus, "reviewed");
+
+  const lesson = quarter.lessons[0];
+  const day = lesson.days[0];
+  const reading = { title: "Sábado: El principio", suggestedLessonTitle: "El principio",
+    suggestedLessonNumber: 1, suggestedDayId: "sabado", text: "Lee Juan 3:16." };
+  snapshot = assignImportedFragment(snapshot, {
+    target: { level: "week", quarterId, lessonId: lesson.id },
+    items: [{ result: { name: "leccion 1.html", kind: "html", sha256: "b".repeat(64), fragments: [reading] } }],
+  }, { item: 0, fragment: 0, quarterId, lessonId: lesson.id, dayId: day.id });
+  assert.equal(snapshot.quarters[quarterId].lessons[0].title, "El principio");
+  assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].title, reading.title);
+  assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].studyReferences[0].display, "Juan 3:16");
 });
 
 test("una fuente manual solo se consulta al pedir la revisión", async () => {

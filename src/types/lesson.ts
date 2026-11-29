@@ -63,7 +63,22 @@ export type Quarter = {
   quarterNumber: 1 | 2 | 3 | 4;
   description: string;
   coverImage?: string;
-  introduction?: { subtitle?: string; author?: string; videoUrl?: string; videoCaption?: string };
+  introduction?: {
+    subtitle?: string;
+    author?: string;
+    videoUrl?: string;
+    videoCaption?: string;
+    studyReferences?: BibleReference[];
+    contentSource?: {
+      kind: string;
+      sha256?: string;
+      file?: string;
+      url?: string;
+      location?: string;
+      language?: string;
+      reviewStatus?: string;
+    };
+  };
   keyVerse?: BibleRefContent;
   lessons: Lesson[];
   resources?: Resource[];

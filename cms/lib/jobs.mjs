@@ -2,6 +2,7 @@ import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { HttpError, readForm, requireCondition, requiredText } from "./http.mjs";
 import { ingestItem, MAX_ASSET_BYTES, validateAsset, prepareArticle } from "./ingest.mjs";
+import { suggestImportDestinations } from "./lesson-import.mjs";
 import { sha256 } from "./store.mjs";
 
 const maxImport = 40 * 1024 * 1024;
@@ -69,16 +70,49 @@ function requireApprovedUrl(store, url) {
   return parsed.href;
 }
 
-export async function receiveImport(store, request) {
+export function validatedTarget(snapshot, raw) {
+  if (!raw) return undefined;
+  let value;
+  try { value = JSON.parse(raw); }
+  catch { throw new HttpError(400, "Selecciona un destino de importación válido."); }
+  const level = value?.level;
+  const quarter = snapshot?.quarters?.[value?.quarterId];
+  requireCondition(["quarter", "week", "day"].includes(level) && quarter, 400,
+    "Selecciona un trimestre de destino válido.");
+  let lesson;
+  if (level !== "quarter") {
+    lesson = quarter.lessons.find(item => item.id === value.lessonId);
+    requireCondition(lesson, 400, "Selecciona una lección de destino válida.");
+  }
+  if (level === "day") requireCondition(lesson.days.some(day => day.id === value.dayId), 400,
+    "Selecciona un día de destino válido.");
+  const allowedElements = {
+    introduction: "quarter", quarter: "quarter", lesson: "week", day: "day",
+  };
+  if (value.element) requireCondition(allowedElements[value.element] === level, 400,
+    "El elemento de importación no coincide con su destino.");
+  return {
+    level, quarterId: quarter.id,
+    ...(lesson ? { lessonId: lesson.id } : {}),
+    ...(level === "day" ? { dayId: value.dayId } : {}),
+    ...(value.element ? { element: value.element } : {}),
+  };
+}
+
+export async function receiveImport(store, request, snapshot) {
   const form = await readForm(request, maxImport);
   const kind = String(form.get("kind") || "auto");
   requireCondition(sourceKinds.has(kind), 400, "Elige un tipo de fuente válido.");
+  const target = validatedTarget(snapshot, form.get("target"));
   const urls = String(form.get("urls") ?? "").split(/\r?\n/).map(value => value.trim()).filter(Boolean);
   const files = form.getAll("files").filter(item => typeof item !== "string" && item.name && item.size);
   const text = String(form.get("text") ?? "").trim();
+  const sourceCount = urls.length + files.length + Boolean(text);
   requireCondition(Buffer.byteLength(text) <= 256 * 1024, 413, "El texto pegado supera el tamaño permitido.");
-  requireCondition(urls.length + files.length + Boolean(text) > 0, 400, "Agrega un archivo, enlace o texto.");
-  requireCondition(urls.length + files.length + Boolean(text) <= maxItems && files.length <= 24, 413, "Divide la importación en lotes más pequeños.");
+  requireCondition(sourceCount > 0, 400, "Agrega un archivo, enlace o texto.");
+  requireCondition(sourceCount <= maxItems && files.length <= 24, 413, "Divide la importación en lotes más pequeños.");
+  if (["introduction", "lesson", "day"].includes(target?.element)) requireCondition(sourceCount === 1, 400,
+    "Para importar una introducción, una lección o un día, usa una sola fuente. Para varias lecciones, elige Trimestre completo.");
   const items = urls.map(value => {
     try {
       const url = requireApprovedUrl(store, value);
@@ -94,17 +128,17 @@ export async function receiveImport(store, request) {
   if (text) {
     items.push({ name: kind === "html" ? "texto.html" : "texto.md", checksum: writeBlob(store, Buffer.from(text)), kind, status: "queued" });
   }
-  return items;
+  return { items, target };
 }
 
-export function enqueueImport(store, { draftId, userId = null, sourceId = null, items }) {
+export function enqueueImport(store, { draftId, userId = null, sourceId = null, items, target }) {
   return store.transaction(() => {
     const { count } = store.get("SELECT count(*) AS count FROM jobs WHERE draft_id = ? AND status IN ('queued', 'running')", draftId);
     requireCondition(count < 5, 409, "Hay cinco importaciones en curso para este borrador. Espera que terminen.");
     const id = store.id();
     const stamp = store.stamp();
-    store.run("INSERT INTO jobs (id, draft_id, actor_id, source_id, status, created_at, updated_at, items) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?)",
-      id, draftId, userId, sourceId, stamp, stamp, JSON.stringify(items));
+    store.run("INSERT INTO jobs (id, draft_id, actor_id, source_id, status, created_at, updated_at, items, target) VALUES (?, ?, ?, ?, 'queued', ?, ?, ?, ?)",
+      id, draftId, userId, sourceId, stamp, stamp, JSON.stringify(items), target ? JSON.stringify(target) : "");
     if (sourceId) store.run("UPDATE sources SET state = 'queued' WHERE id = ?", sourceId);
     store.audit("import.queued", { draftId, userId, comment: `${items.length} fuente(s)` });
     return getJob(store, draftId, id);
@@ -114,6 +148,7 @@ export function enqueueImport(store, { draftId, userId = null, sourceId = null, 
 function serializeJob(row, details) {
   const job = {
     id: row.id, status: row.status, sourceId: row.source_id, createdAt: row.created_at, updatedAt: row.updated_at,
+    ...(row.target ? { target: JSON.parse(row.target) } : {}),
     items: JSON.parse(row.items).map(item => ({
       name: item.name, status: item.status, error: item.error, unchanged: item.unchanged, hasOriginal: Boolean(item.checksum),
       ...(details && item.result ? { result: item.result } : {}),
@@ -140,7 +175,7 @@ export function retryImport(store, draftId, jobId, userId) {
   const stuck = JSON.parse(row.items).filter(item => item.status === "failed" && (item.url || item.checksum));
   requireCondition(stuck.length, 422, "Agrega de nuevo las fuentes rechazadas con un archivo o un enlace autorizado.");
   const items = stuck.map(({ name, url, checksum, kind }) => ({ name, url, checksum, kind, status: "queued" }));
-  return enqueueImport(store, { draftId, userId, items });
+  return enqueueImport(store, { draftId, userId, items, target: row.target ? JSON.parse(row.target) : undefined });
 }
 
 function sourceInfo(row) {
@@ -243,6 +278,9 @@ export async function processJob(store, extract = ingestItem, materialJob) {
   });
   if (!row) return false;
   const items = JSON.parse(row.items);
+  const target = row.target ? JSON.parse(row.target) : undefined;
+  const draftSnapshot = target && store.get("SELECT snapshot FROM drafts WHERE id = ?", row.draft_id);
+  const snapshot = draftSnapshot ? JSON.parse(draftSnapshot.snapshot) : undefined;
   const source = row.source_id ? store.get("SELECT * FROM sources WHERE id = ?", row.source_id) : null;
   const originalSource = source && items[0]?.url === source.url && items[0]?.kind === source.kind;
   if (source && items[0]?.purpose && items[0].purpose !== "lesson" && materialJob) {
@@ -280,7 +318,7 @@ export async function processJob(store, extract = ingestItem, materialJob) {
         },
       });
       item.status = "ready";
-      item.result = result;
+      item.result = snapshot ? suggestImportDestinations(result, snapshot, target) : result;
       if (originalSource && result.sha256 === source.last_checksum) item.unchanged = true;
     } catch (error) {
       item.status = "failed";

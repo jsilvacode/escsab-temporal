@@ -39,11 +39,34 @@ function findReferences(text: string, onOpen: (ref: BibleReference) => void): Re
   return parts;
 }
 
+function renderInline(text: string, onOpen: (ref: BibleReference) => void): React.ReactNode[] {
+  const parts: React.ReactNode[] = [];
+  const emphasis = /(\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_)/g;
+  let cursor = 0;
+  let match: RegExpExecArray | null;
+  while ((match = emphasis.exec(text)) !== null) {
+    if (match.index > cursor) parts.push(...findReferences(text.slice(cursor, match.index), onOpen));
+    const content = match[2] ?? match[3] ?? match[4] ?? "";
+    parts.push(match[2]
+      ? <strong key={`${match.index}-${content}`}>{findReferences(content, onOpen)}</strong>
+      : <em key={`${match.index}-${content}`}>{findReferences(content, onOpen)}</em>);
+    cursor = match.index + match[0].length;
+  }
+  if (cursor < text.length) parts.push(...findReferences(text.slice(cursor), onOpen));
+  return parts;
+}
+
 export function ManuscriptReader({ text }: Props) {
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
+  const heading = /^(#{1,4})\s+(.+)$/.exec(text);
+  const quote = /^>\s?(.*)$/.exec(text);
+  const content = heading?.[2] ?? quote?.[1] ?? text;
+  const children = renderInline(content, setActiveReference);
   return (
     <>
-      <p>{findReferences(text, setActiveReference)}</p>
+      {heading ? (
+        heading[1].length <= 2 ? <h3>{children}</h3> : <h4>{children}</h4>
+      ) : quote ? <blockquote>{children}</blockquote> : <p>{children}</p>}
       <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} />
     </>
   );

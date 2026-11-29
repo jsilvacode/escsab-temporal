@@ -127,7 +127,9 @@ export function applyImport(store, user, id, jobId, body) {
     const targets = new Set();
     for (const item of assignments) {
       const data = record(item);
-      const target = `${data.quarterId}/${data.lessonId}/${data.dayId}`;
+      const target = data.contentType === "quarter-introduction"
+        ? `${data.quarterId}/introduction`
+        : `${data.quarterId}/${data.lessonId}/${data.dayId}`;
       requireCondition(!targets.has(target), 422, "Asigna un solo fragmento a cada día o combina su texto al revisar.");
       targets.add(target);
       snapshot = assignImportedFragment(snapshot, job, data);
