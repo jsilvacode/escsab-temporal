@@ -19,7 +19,7 @@ from resource_lib import DEFAULT_MANIFEST, USER_AGENT
 def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
-    parser.add_argument("--base-url", default="https://escsab-temporal.vercel.app")
+    parser.add_argument("--base-url", default="https://escsab-temporall.vercel.app")
     parser.add_argument("--attempts", type=int, default=30)
     parser.add_argument("--interval", type=float, default=20.0)
     parser.add_argument("--timeout", type=float, default=20.0)

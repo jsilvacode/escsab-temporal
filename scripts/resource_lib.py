@@ -42,7 +42,7 @@ def _default_catalog_path() -> Path:
 
 DEFAULT_CATALOG = _default_catalog_path()
 DEFAULT_MANIFEST = PUBLIC_ROOT / "resource-manifest.json"
-USER_AGENT = "EscuelaSabaticaResourceBot/1.0 (+https://escsab-temporal.vercel.app)"
+USER_AGENT = "EscuelaSabaticaResourceBot/1.0 (+https://escsab-temporall.vercel.app)"
 
 
 @dataclass(frozen=True)

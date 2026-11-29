@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "officialRepository": "jsilvacode/escsab-temporal",
   "baseBranch": "main",
-  "productionUrl": "https://escsab-temporal.vercel.app",
+  "productionUrl": "https://escsab-temporall.vercel.app",
   "automationBranchPrefix": "automation/desktop-resources",
   "commitMessage": "chore(resources): actualización integral automática",
   "allowedChangePaths": [

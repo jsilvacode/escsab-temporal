@@ -28,7 +28,7 @@ jobs:
       - name: Esperar Vercel y comprobar manifiesto
         run: >-
           python3 scripts/verify_deployment.py
-          --base-url https://escsab-temporal.vercel.app
+          --base-url https://escsab-temporall.vercel.app
           --attempts 45
           --interval 20
           --timeout 20
