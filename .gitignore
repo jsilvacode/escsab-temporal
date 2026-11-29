@@ -1,0 +1,18 @@
+node_modules/
+dist/
+.astro/
+.DS_Store
+*.log
+~$*.docx
+.bak
+.vscode/
+Material escuelasabatica.cl/
+AGENTS.md
+PROMPT_MAESTRO.md
+docs/
+artifacts/
+.resource-*/
+resource-inbox/*
+!resource-inbox/README.md
+__pycache__/
+*.py[cod]

@@ -1,0 +1,111 @@
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { test } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
+import { applyChange, applyDueActivation, chileDate, loadSnapshot } from "../lib/catalog.mjs";
+import { lessonIndexLinks } from "../lib/ingest-text.mjs";
+import { importDestination } from "../lib/lesson-import.mjs";
+import { createSandbox } from "../sandbox.mjs";
+import { scanIndexes } from "../sync-indexes.mjs";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+
+test("la fecha chilena activa el trimestre programado independiente de la visibilidad", () => {
+  const initial = loadSnapshot(root);
+  const target = "2026-q3";
+  const visible = applyChange(initial, "quarter.status", { quarterId: target, status: "published" });
+  const scheduled = applyChange(visible, "quarter.schedule", { quarterId: target, date: "2030-01-01" });
+  const before = new Date("2030-01-01T02:59:00Z");
+  const after = new Date("2030-01-01T03:01:00Z");
+  assert.equal(chileDate(before), "2029-12-31");
+  assert.equal(chileDate(after), "2030-01-01");
+  assert.equal(scheduled.registry.activeCatalog, initial.registry.activeCatalog);
+  assert.equal(applyDueActivation(scheduled, before), null);
+  assert.throws(() => applyChange(scheduled, "quarter.status", { quarterId: target, status: "archived" }), /Cancela la activación/);
+  const activated = applyDueActivation(scheduled, after);
+  assert.match(activated.registry.activeCatalog, /2026-q3/);
+  assert.equal(activated.registry.scheduledActivation, undefined);
+  assert.equal(applyDueActivation(activated, after), null);
+  assert.deepEqual(applyChange(scheduled, "quarter.activate", { quarterId: target }), activated);
+});
+
+test("un índice de lecciones conserva enlaces verificables y evita asignar destinos ambiguos", () => {
+  const index = new URL("https://material.example.com/indice.html");
+  const links = lessonIndexLinks(Buffer.from([
+    '<nav><a href="ayuda.html">Ayuda</a></nav>',
+    '<a href="leccion-01-lunes.html">Lección 1 lunes</a>',
+    '<a href="leccion-01-lunes.html#inicio">Mismo documento</a>',
+    '<a href="https://otra-fuente.example.com/externo.pdf">Otra fuente</a>',
+    '<a href="leccion-02.html">Lección 2</a>',
+  ].join("")), index);
+  assert.equal(links.length, 2);
+  const data = loadSnapshot(root);
+  const target = { quarterId: "2026-q4", level: "quarter" };
+  const day = importDestination(data, target, links[0].hint);
+  assert.equal(day.lessonId, data.quarters["2026-q4"].lessons[0].id);
+  assert.equal(day.dayId, "lunes");
+  assert.equal(importDestination(data, target, links[1].hint), null);
+  assert.equal(importDestination(data, { ...target, level: "week", lessonId: day.lessonId }, { suggestedDayId: "martes" }).dayId, "martes");
+  assert.equal(importDestination(data, { ...target, level: "day", lessonId: day.lessonId, dayId: "viernes" }, {}).dayId, "viernes");
+});
+
+test("una fuente manual solo se consulta al pedir la revisión", async () => {
+  const original = loadSnapshot(root);
+  const url = "https://material.example.com/indice";
+  const data = applyChange(original, "resource.index", { quarterId: "2026-q4", type: "audio", url, mode: "manual" });
+  const queried = [];
+  const options = { report: () => {}, download: async value => {
+    queried.push(value);
+    return { missing: true };
+  } };
+  assert.equal((await scanIndexes(data, options)).snapshot, data);
+  assert.deepEqual(queried, []);
+  assert.equal((await scanIndexes(data, { ...options, manual: true })).snapshot, data);
+  assert.deepEqual(queried, [url]);
+});
+
+test("la copia vuelve a consultar un índice automático al cumplirse una semana", async (t) => {
+  const original = loadSnapshot(root);
+  const quarterId = original.registry.quarters.find(entry => entry.catalog === original.registry.activeCatalog).id;
+  const url = "https://material.example.com/indice";
+  const dataDir = await mkdtemp(join(tmpdir(), "escuela-revision-semanal-"));
+  let now = Date.parse("2030-01-01T12:00:00Z");
+  let checks = 0;
+  const sandbox = await createSandbox({ root, dataDir, now: () => new Date(now), autoTick: false,
+    build: ({ workspace }) => mkdir(join(workspace, "dist"), { recursive: true }),
+    download: async source => {
+      if (source === url) checks++;
+      return { missing: true };
+    },
+  });
+  t.after(async () => { await sandbox.close(); await rm(dataDir, { recursive: true, force: true }); });
+  const origin = await sandbox.listen(0);
+  const endpoint = origin + "/admin/sandbox/";
+  const { history: [{ id }] } = await (await fetch(endpoint + "history")).json();
+  const snapshot = applyChange(original, "resource.index", { quarterId, type: "audio", url, mode: "automatic" });
+  const data = new FormData();
+  data.set("base", id);
+  data.set("snapshot", JSON.stringify(snapshot));
+  const response = await fetch(endpoint + "publish", {
+    method: "POST", headers: { origin, "x-cms-sandbox": "1" }, body: data,
+  });
+  const release = await response.json();
+  assert.equal(response.status, 202, JSON.stringify(release));
+  let status = release;
+  for (let attempt = 0; status.state === "validating" && attempt < 40; attempt++) {
+    await delay(20);
+    status = await (await fetch(endpoint + "status?id=" + release.candidate)).json();
+  }
+  assert.equal(status.state, "published");
+  await sandbox.tick();
+  assert.equal(checks, 1);
+  now += 7 * 86_400_000 - 1;
+  await sandbox.tick();
+  assert.equal(checks, 1);
+  now += 1;
+  await sandbox.tick();
+  assert.equal(checks, 2);
+});

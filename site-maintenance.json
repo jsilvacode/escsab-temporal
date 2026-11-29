@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "officialRepository": "jsilvacode/escsab-temporal",
+  "baseBranch": "main",
+  "productionUrl": "https://escsab-temporal.vercel.app",
+  "automationBranchPrefix": "automation/desktop-resources",
+  "commitMessage": "chore(resources): actualización integral automática",
+  "allowedChangePaths": [
+    "src/data/quarters/",
+    "public/resource-manifest.json",
+    "public/recursos/"
+  ],
+  "pullRequest": {
+    "title": "chore(resources): actualización integral automática",
+    "checkDiscoverySeconds": 45,
+    "checkTimeoutSeconds": 1800,
+    "pollSeconds": 15
+  },
+  "deployment": {
+    "attempts": 45,
+    "intervalSeconds": 20,
+    "timeoutSeconds": 20,
+    "workers": 8
+  }
+}

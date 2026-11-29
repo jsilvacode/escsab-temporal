@@ -1,0 +1,22 @@
+---
+import "../../../cms/ui/styles.css";
+---
+<!doctype html>
+<html lang="es-CL" data-cms-browser data-cms-staging data-cms-sandbox={process.env.CMS_SANDBOX === "1" ? "" : undefined}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="color-scheme" content="light" />
+    <title>Administración de prueba | Escuela Sabática CL</title>
+  </head>
+  <body>
+    <div id="app"><p class="boot" role="status">Cargando el panel editorial…</p></div>
+    <noscript>Activa JavaScript para usar el panel.</noscript>
+    <script>
+      import { startBrowserPortal } from "../../../cms/ui/app.mjs";
+      import { createBrowserRequest } from "../../../cms/browser/transport.mjs";
+      startBrowserPortal(createBrowserRequest);
+    </script>
+  </body>
+</html>

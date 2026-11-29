@@ -1,0 +1,51 @@
+{
+  "name": "escuela-sabatica",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro check && astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "clean": "rm -rf dist/ .astro/",
+    "test": "astro check",
+    "cms:dev": "node cms/server.mjs --demo",
+    "cms:sandbox": "node cms/sandbox.mjs",
+    "cms:test": "node --test cms/tests/*.test.mjs",
+    "site:update": "node scripts/run_python.mjs scripts/site_maintenance.py",
+    "site:update:local": "node scripts/run_python.mjs scripts/site_maintenance.py --local-only",
+    "site:update:plan": "node scripts/run_python.mjs scripts/site_maintenance.py --local-only --plan",
+    "resources:plan": "node scripts/run_python.mjs scripts/resource_pipeline.py --plan",
+    "resources:sync": "node scripts/run_python.mjs scripts/resource_pipeline.py --apply",
+    "resources:sync:offline": "node scripts/run_python.mjs scripts/resource_pipeline.py --apply --offline",
+    "resources:restructure": "node scripts/run_python.mjs scripts/restructure_resources.py --apply",
+    "resources:manual": "node scripts/run_python.mjs scripts/import_manual_resources.py --apply",
+    "resources:status": "node scripts/run_python.mjs scripts/resource_status.py",
+    "resources:site-audit": "node scripts/run_python.mjs scripts/audit_site_build.py",
+    "resources:update": "node scripts/run_python.mjs scripts/update_resources.py --apply",
+    "resources:update:offline": "node scripts/run_python.mjs scripts/update_resources.py --offline",
+    "resources:audit": "node scripts/run_python.mjs scripts/audit_resources.py --write-manifest",
+    "resources:verify": "node scripts/run_python.mjs scripts/verify_deployment.py",
+    "resources:teacher": "node scripts/run_python.mjs scripts/teacher_translation.py",
+    "resources:test": "node scripts/run_python.mjs -m unittest discover -s scripts/tests -p test_*.py"
+  },
+  "dependencies": {
+    "@astrojs/check": "^0.9.9",
+    "@astrojs/react": "^5.0.7",
+    "@tesseract.js-data/spa": "^1.0.0",
+    "@vercel/analytics": "^2.0.1",
+    "astro": "^6.4.6",
+    "fflate": "^0.8.3",
+    "html2pdf.js": "^0.14.0",
+    "parse5": "^7.3.0",
+    "pdfjs-dist": "^6.5.438",
+    "react": "^19.2.7",
+    "react-dom": "^19.2.7",
+    "tesseract.js": "^7.0.0",
+    "typescript": "^6.0.3"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5"
+  }
+}

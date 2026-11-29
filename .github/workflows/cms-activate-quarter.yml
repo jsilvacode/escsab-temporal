@@ -1,0 +1,56 @@
+name: Activar trimestre programado
+
+on:
+  schedule:
+    - cron: "12 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: cms-quarter-activation
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  activate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.AUTOMATION_GITHUB_TOKEN || github.token }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - name: Consultar fecha de vigencia en Chile
+        id: schedule
+        run: node cms/activate-quarter.mjs --check >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-python@v7
+        if: steps.schedule.outputs.pending == 'true'
+        with:
+          python-version: "3.12"
+      - name: Activar y validar
+        if: steps.schedule.outputs.pending == 'true'
+        run: |
+          npm ci
+          node cms/activate-quarter.mjs
+          npm run build
+          npm run resources:site-audit
+      - name: Publicar trimestre vigente
+        if: steps.schedule.outputs.pending == 'true'
+        run: |
+          base=$(git rev-parse HEAD)
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$base" ]; then
+            echo "main cambió. La próxima comprobación volverá a evaluar la programación." >&2
+            exit 1
+          fi
+          git add -- resource-automation.json public/resource-manifest.json public/manifests/
+          if ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "content(cms): activación programada"
+            git push origin HEAD:refs/heads/main
+          fi
