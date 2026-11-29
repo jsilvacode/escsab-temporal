@@ -48,6 +48,7 @@ export type Lesson = {
   endDate?: string;
   summary?: string;
   image?: string;
+  imageAsset?: ManagedEditorialImage;
   keyVerse?: BibleRefContent;
   days: LessonDay[];
   resources?: Resource[];
@@ -63,9 +64,12 @@ export type Quarter = {
   quarterNumber: 1 | 2 | 3 | 4;
   description: string;
   coverImage?: string;
+  coverImageAsset?: ManagedEditorialImage;
   introduction?: {
     subtitle?: string;
     author?: string;
+    image?: string;
+    imageAsset?: ManagedEditorialImage;
     videoUrl?: string;
     videoCaption?: string;
     studyReferences?: BibleReference[];
@@ -84,4 +88,14 @@ export type Quarter = {
   resources?: Resource[];
   reavivados?: { date: string; reading: string; bookId?: number; chapter?: number }[];
   resourceAutomation?: ResourceAutomationConfig;
+};
+
+export type ManagedEditorialImage = {
+  url: string;
+  sha256: string;
+  sizeBytes: number;
+  kind: "image";
+  name: string;
+  cmsManaged: true;
+  storage: "local";
 };

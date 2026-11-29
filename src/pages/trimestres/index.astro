@@ -9,7 +9,7 @@ import { quarterUrl } from "@lib/quarterRoutes";
     <p>Consulta las lecciones y los recursos de cada trimestre.</p>
     <div class="lessons-grid">
       {getQuarters().slice().reverse().map(quarter => (
-        <a class="lesson-card" href={quarterUrl(quarter.id)} style={quarter.coverImage ? `background-image: url(${quarter.coverImage})` : undefined}>
+        <a class="lesson-card" href={quarterUrl(quarter.id)} style={(quarter.coverImage ?? quarter.introduction?.image) ? `background-image: url(${quarter.coverImage ?? quarter.introduction?.image})` : undefined}>
           <div class="lesson-card-overlay"></div>
           <div class="lesson-card-body">
             {quarter.id === activeQuarterId ? <span>Trimestre actual</span> : !isDraft(quarter.id) && <span>Histórico</span>}

@@ -173,6 +173,24 @@ function edit(state, { action, data }) {
       snapshot = applyChange(snapshot, "resource.host.allow", { quarterId: fields.quarterId, host });
     }
     snapshot = applyChange(snapshot, action, fields);
+  } else if (action === "quarter.update") {
+    const { coverImageAsset: _coverAsset, ...fields } = data;
+    if (data.introduction) {
+      const { imageAssetId, imageAsset: _imageAsset, ...introduction } = data.introduction;
+      if (imageAssetId) {
+        introduction.imageAsset = Object.hasOwn(state.assets, imageAssetId) && state.assets[imageAssetId];
+        if (!introduction.imageAsset) throw new Error("Carga otra vez la imagen antes de guardar.");
+      }
+      fields.introduction = introduction;
+    }
+    snapshot = applyChange(snapshot, action, fields);
+  } else if (action === "lesson.update") {
+    const { imageAssetId, imageAsset: _imageAsset, ...fields } = data;
+    if (imageAssetId) {
+      fields.imageAsset = Object.hasOwn(state.assets, imageAssetId) && state.assets[imageAssetId];
+      if (!fields.imageAsset) throw new Error("Carga otra vez la imagen antes de guardar.");
+    }
+    snapshot = applyChange(snapshot, action, fields);
   } else {
     const { contentSource: _source, ...fields } = data;
     snapshot = applyChange(snapshot, action, fields);

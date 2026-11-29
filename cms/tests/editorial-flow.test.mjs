@@ -5,9 +5,10 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import { applyChange, applyDueActivation, chileDate, loadSnapshot } from "../lib/catalog.mjs";
+import { applyChange, applyDueActivation, chileDate, loadSnapshot, localResourceUrls, resourceAssetUrls } from "../lib/catalog.mjs";
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
 import { assignImportedFragment, automaticImportAssignments, importDestination } from "../lib/lesson-import.mjs";
+import { editorialResourcePath } from "../lib/publication-model.mjs";
 import { createSandbox } from "../sandbox.mjs";
 import { scanIndexes } from "../sync-indexes.mjs";
 
@@ -92,6 +93,40 @@ test("la introducción y las lecturas HTML se aplican a sus destinos editoriales
   assert.equal(snapshot.quarters[quarterId].lessons[0].title, "El principio");
   assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].title, reading.title);
   assert.equal(snapshot.quarters[quarterId].lessons[0].days[0].studyReferences[0].display, "Juan 3:16");
+});
+
+test("las imágenes de introducción y lección se publican en las ubicaciones que usa el sitio", () => {
+  let snapshot = loadSnapshot(root);
+  const quarterId = "2026-q4";
+  const introChecksum = "sha256:" + "a".repeat(64);
+  const lessonChecksum = "sha256:" + "b".repeat(64);
+  snapshot = applyChange(snapshot, "quarter.update", {
+    quarterId,
+    introduction: { imageAsset: { name: "introduccion.jpg", kind: "image", sha256: introChecksum, sizeBytes: 2048 } },
+  });
+  snapshot = applyChange(snapshot, "lesson.update", {
+    quarterId, lessonId: "leccion-01",
+    imageAsset: { name: "portada.png", kind: "image", sha256: lessonChecksum, sizeBytes: 4096 },
+  });
+
+  const quarter = snapshot.quarters[quarterId];
+  const introImage = quarter.introduction.imageAsset;
+  const lessonImage = quarter.lessons[0].imageAsset;
+  assert.equal(introImage.url, `/images/editorial/${quarterId}/introduccion-${"a".repeat(12)}.jpg`);
+  assert.equal(quarter.introduction.image, introImage.url);
+  assert.equal(lessonImage.url, `/images/editorial/${quarterId}/leccion-01-${"b".repeat(12)}.png`);
+  assert.equal(quarter.lessons[0].image, lessonImage.url);
+  assert.ok(resourceAssetUrls(snapshot).some(asset => asset.url === introImage.url && asset.sha256 === introChecksum));
+  assert.ok(resourceAssetUrls(snapshot).some(asset => asset.url === lessonImage.url && asset.sha256 === lessonChecksum));
+  assert.ok(localResourceUrls(snapshot).includes(introImage.url));
+  assert.ok(localResourceUrls(snapshot).includes(lessonImage.url));
+  assert.equal(editorialResourcePath(introImage.url), `public${introImage.url}`);
+  assert.equal(editorialResourcePath(lessonImage.url), `public${lessonImage.url}`);
+  assert.throws(() => editorialResourcePath("/images/editorial/2026-q4/../secret.png"), /ruta editorial/i);
+  assert.throws(() => applyChange(snapshot, "lesson.update", {
+    quarterId, lessonId: "leccion-01",
+    imageAsset: { name: "portada.pdf", kind: "pdf", sha256: lessonChecksum, sizeBytes: 4096 },
+  }), /imagen PNG, JPG, GIF o WebP/i);
 });
 
 test("la importación completa detecta e incorpora la introducción del trimestre sin selección manual", () => {

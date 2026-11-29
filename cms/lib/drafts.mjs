@@ -81,6 +81,26 @@ function applyResource(store, row, snapshot, data) {
   return applyChange(next, "resource.upsert", fields);
 }
 
+function applyUploadedImages(store, row, snapshot, action, data) {
+  const fields = { ...data };
+  if (action === "quarter.update" && data.introduction) {
+    const introduction = { ...data.introduction };
+    const assetId = introduction.imageAssetId;
+    delete introduction.imageAssetId;
+    delete introduction.imageAsset;
+    if (assetId) introduction.imageAsset = getAsset(store, row.id, assetId);
+    fields.introduction = introduction;
+  }
+  if (action === "lesson.update") {
+    const assetId = fields.imageAssetId;
+    delete fields.imageAssetId;
+    delete fields.imageAsset;
+    if (assetId) fields.imageAsset = getAsset(store, row.id, assetId);
+  }
+  delete fields.coverImageAsset;
+  return applyChange(snapshot, action, fields);
+}
+
 function persistEdit(store, row, snapshot, userId, action, comment = null) {
   store.run("UPDATE drafts SET snapshot = ?, version = version + 1, updated_at = ? WHERE id = ?",
     JSON.stringify(snapshot), store.stamp(), row.id);
@@ -107,6 +127,8 @@ export function acceptChange(store, user, id, body) {
       }
     } else if (action === "resource.upsert") {
       snapshot = applyResource(store, row, snapshot, data);
+    } else if (["quarter.update", "lesson.update"].includes(action)) {
+      snapshot = applyUploadedImages(store, row, snapshot, action, data);
     } else {
       snapshot = applyChange(snapshot, action, data);
     }

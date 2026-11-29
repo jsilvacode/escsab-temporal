@@ -259,10 +259,69 @@ export function lessonView(ctx) {
   return ctx.page("Lecciones y días", "", sections, importAction);
 }
 
+function imageUploadField(name, label, currentUrl, editable = true) {
+  const picker = input(name, "", {
+    type: "file", accept: ".png,.jpg,.jpeg,.gif,.webp", hidden: true, disabled: !editable, "aria-label": label,
+  });
+  const image = el("img", { class: "image-upload-preview", alt: "Vista previa de " + label, hidden: !currentUrl });
+  if (currentUrl) image.src = currentUrl;
+  const preview = el("div", { class: "image-upload-preview-frame", hidden: !currentUrl }, image);
+  const filename = el("span", { class: "small muted", "aria-live": "polite" },
+    currentUrl ? "Imagen actual" : "Sin imagen asignada.");
+  const help = el("small", { class: "muted" }, "PNG, JPG, GIF o WebP · máximo 32 MB");
+  const control = button(label, { appearance: "secondary", disabled: !editable, onClick: () => picker.click() });
+  let selected;
+  let previewUrl;
+  const resetPreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = undefined;
+    if (currentUrl) {
+      image.src = currentUrl;
+      image.hidden = false;
+      preview.hidden = false;
+    } else {
+      image.removeAttribute("src");
+      preview.hidden = true;
+    }
+  };
+  picker.addEventListener("change", () => {
+    selected = picker.files?.[0] ?? null;
+    if (!selected) return;
+    if (selected.size > 32 * 1024 * 1024 || !/\.(?:png|jpe?g|gif|webp)$/i.test(selected.name)) {
+      selected = null;
+      picker.value = "";
+      resetPreview();
+      filename.textContent = "Elige una imagen PNG, JPG, GIF o WebP de hasta 32 MB.";
+      return;
+    }
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    previewUrl = URL.createObjectURL(selected);
+    image.src = previewUrl;
+    image.hidden = false;
+    preview.hidden = false;
+    filename.textContent = selected.name;
+  });
+  return {
+    node: el("div", { class: "field image-upload-field" },
+      el("span", {}, label), preview, el("div", { class: "row" }, control, filename), picker, help),
+    file: () => selected,
+    dispose: () => { if (previewUrl) URL.revokeObjectURL(previewUrl); },
+  };
+}
+
+async function uploadImage(ctx, file) {
+  const data = new FormData();
+  data.append("file", file, file.name);
+  const response = await ctx.draftRequest("assets", { method: "POST", data });
+  if (response.asset?.kind !== "image") throw new Error("El archivo seleccionado no se reconoce como una imagen compatible.");
+  return response.asset.id;
+}
+
 function quarterIntroduction(ctx, quarter) {
   const editable = ctx.canEdit;
   const intro = quarter.introduction ?? {};
   const subtitle = input("introductionSubtitle", intro.subtitle ?? "", { disabled: !editable });
+  const image = imageUploadField("introductionImage", "Adjuntar imagen de la introducción", intro.image, editable);
   const content = area("introductionText", quarter.description ?? "", {
     class: "editor-body", readonly: !editable, rows: "10",
   });
@@ -275,28 +334,42 @@ function quarterIntroduction(ctx, quarter) {
   subtitle.addEventListener("input", updatePreview);
   content.addEventListener("input", updatePreview);
   const form = el("form", { class: "stack-compact" },
-    field("Subtítulo", subtitle), field("Texto de la introducción", content, { wide: true }),
+    field("Subtítulo", subtitle), image.node, field("Texto de la introducción", content, { wide: true }),
     el("div", { class: "stack-compact" }, el("h3", {}, "Vista previa"), preview,
       referencesList(intro.studyReferences ?? [])),
     editable ? button("Guardar introducción", { type: "submit" }) : null);
-  if (editable) bindForm(form, data => ctx.change("quarter.update", {
-    quarterId: quarter.id, description: data.get("introductionText"),
-    introduction: { subtitle: data.get("introductionSubtitle") },
-  }, "Introducción guardada."));
+  if (editable) bindForm(form, async data => {
+    const file = image.file();
+    const imageAssetId = file ? await uploadImage(ctx, file) : undefined;
+    const result = await ctx.change("quarter.update", {
+      quarterId: quarter.id, description: data.get("introductionText"),
+      introduction: { subtitle: data.get("introductionSubtitle"), ...(imageAssetId && { imageAssetId }) },
+    }, "Introducción guardada.");
+    image.dispose();
+    return result;
+  });
   return card("Introducción del trimestre", form, { caption: quarter.title });
 }
 
 function lessonDetails(ctx, quarter, lesson) {
+  const image = imageUploadField("lessonImage", "Adjuntar carátula de la lección", lesson.image, ctx.canEdit);
   const form = el("form", { class: "stack-compact" },
     el("div", { class: "form-grid" },
       field("Título de la lección", input("title", lesson.title, { disabled: !ctx.canEdit, required: true })),
       field("Rango de fechas", input("dateRange", lesson.dateRange, { disabled: !ctx.canEdit })),
       field("Resumen", area("summary", lesson.summary, { rows: "2", disabled: !ctx.canEdit }), { wide: true })),
+    image.node,
     ctx.canEdit ? button("Guardar ficha", { type: "submit", appearance: "secondary small" }) : null);
-  if (ctx.canEdit) bindForm(form, data => ctx.change("lesson.update", {
-    quarterId: quarter.id, lessonId: lesson.id, title: data.get("title"),
-    dateRange: data.get("dateRange"), summary: data.get("summary"),
-  }, "Ficha de lección guardada."));
+  if (ctx.canEdit) bindForm(form, async data => {
+    const file = image.file();
+    const imageAssetId = file ? await uploadImage(ctx, file) : undefined;
+    const result = await ctx.change("lesson.update", {
+      quarterId: quarter.id, lessonId: lesson.id, title: data.get("title"),
+      dateRange: data.get("dateRange"), summary: data.get("summary"), ...(imageAssetId && { imageAssetId }),
+    }, "Ficha de lección guardada.");
+    image.dispose();
+    return result;
+  });
   return el("details", { class: "disclosure" }, el("summary", {}, "Ficha de la lección"), form);
 }
 

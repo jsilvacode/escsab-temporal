@@ -48,7 +48,7 @@ const categories = categoryOrder
   .filter(category => category.resources.length > 0);
 ---
 
-<BaseLayout title={`Recursos | ${quarter.title}`} quarterId={quarter.id} activeSection="resources" description="Guías de estudio y presentaciones de la Escuela Sabática Adventista." image={quarter.coverImage} url={pageUrl} noindex={isDraft(quarter.id)}>
+<BaseLayout title={`Recursos | ${quarter.title}`} quarterId={quarter.id} activeSection="resources" description="Guías de estudio y presentaciones de la Escuela Sabática Adventista." image={quarter.coverImage ?? quarter.introduction?.image} url={pageUrl} noindex={isDraft(quarter.id)}>
   <div class="content-wrap">
     <nav class="breadcrumb" aria-label="Trimestre"><a href="/trimestres">Trimestres</a><span>›</span><a href={quarterUrl(quarter.id)}>{quarter.dateRange}</a></nav>
     <PageHero
@@ -57,7 +57,7 @@ const categories = categoryOrder
       title="Biblioteca de Recursos"
       eyebrow="Material complementario"
       subtitle="Accede a guías y presentaciones"
-      image={quarter.id === "2026-q4" ? quarter.coverImage : "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1600&q=80"}
+      image={quarter.id === "2026-q4" ? quarter.coverImage ?? quarter.introduction?.image : "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1600&q=80"}
     />
 
     <div class="section-heading">

@@ -11,6 +11,7 @@ const periods = ["Enero - Marzo", "Abril - Junio", "Julio - Septiembre", "Octubr
 const dateFormat = new Intl.DateTimeFormat("es-CL", { day: "numeric", month: "long", timeZone: "UTC" });
 const quarterIdPattern = /^\d{4}-q[1-4]$/;
 const sha256Pattern = /^sha256:[0-9a-f]{64}$/;
+const imageExtensions = [".png", ".jpg", ".jpeg", ".gif", ".webp"];
 const statuses = ["draft", "published", "archived"];
 const roleTypes = {
   "general-reading": ["article", "pdf", "commentary", "guide", "video"],
@@ -256,6 +257,7 @@ function updateQuarter(quarter, data) {
     const cover = asLink(data.coverImage, { optional: true, image: true, name: "La portada" });
     if (cover) quarter.coverImage = cover;
     else delete quarter.coverImage;
+    delete quarter.coverImageAsset;
   }
   if (Object.hasOwn(data, "introduction")) {
     const input = asObject(data.introduction, "La ficha de introducción");
@@ -264,6 +266,16 @@ function updateQuarter(quarter, data) {
       subtitle: ["El subtítulo", 500, true], author: ["El autor", 120, true],
       videoCaption: ["El texto del video", 300, true],
     });
+    if (Object.hasOwn(input, "image")) {
+      const image = asLink(input.image, { optional: true, image: true, name: "La imagen de la introducción" });
+      if (image) intro.image = image;
+      else delete intro.image;
+      delete intro.imageAsset;
+    }
+    if (Object.hasOwn(input, "imageAsset")) {
+      intro.imageAsset = managedImageAsset(quarter.id, "introduccion", input.imageAsset);
+      intro.image = intro.imageAsset.url;
+    }
     if (Object.hasOwn(input, "contentSource")) intro.contentSource = publicSource(input.contentSource);
     if (Object.hasOwn(input, "studyReferences")) {
       intro.studyReferences = [...new Map(asArray(input.studyReferences, 150, "Las referencias")
@@ -412,6 +424,18 @@ function updateDay(lesson, day, data) {
   }
   setKeyVerse(day, data);
   if (Object.hasOwn(data, "contentSource")) day.contentSource = publicSource(data.contentSource);
+}
+
+function managedImageAsset(quarterId, slot, value) {
+  const asset = asObject(value, "La imagen adjunta");
+  requireCondition(asset.kind === "image", "El archivo debe ser una imagen PNG, JPG, GIF o WebP.");
+  const name = asString(asset.name, "El nombre del archivo", { max: 220 });
+  const extension = imageExtensions.find(item => name.toLowerCase().endsWith(item));
+  requireCondition(extension, "Usa una imagen PNG, JPG, GIF o WebP.");
+  requireCondition(sha256Pattern.test(asset.sha256), "Falta una huella válida para la imagen.");
+  const sizeBytes = asNumber(asset.sizeBytes, "El tamaño de la imagen", 1, 32 * 1024 * 1024);
+  const url = `/images/editorial/${quarterId}/${slot}-${asset.sha256.slice(7, 19)}${extension}`;
+  return { url, sha256: asset.sha256, sizeBytes, kind: "image", name, cmsManaged: true, storage: "local" };
 }
 
 function upsertReading(quarter, data) {
@@ -620,15 +644,27 @@ function removeResource(quarter, id) {
 }
 
 export function resourceAssetUrls(snapshot) {
-  return Object.values(snapshot.quarters).flatMap(resourceList)
+  const resources = Object.values(snapshot.quarters).flatMap(resourceList)
     .filter(resource => resource.cmsManaged && resource.storage === "local")
     .map(resource => ({ url: resource.url, sha256: resource.checksum }));
+  const images = Object.values(snapshot.quarters).flatMap(quarter => [
+    quarter.introduction?.imageAsset,
+    ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
+  ]).filter(asset => asset?.cmsManaged && asset.storage === "local")
+    .map(asset => ({ url: asset.url, sha256: asset.sha256 }));
+  return [...resources, ...images];
 }
 
 export function localResourceUrls(snapshot) {
-  return Object.values(snapshot.quarters).flatMap(resourceList)
+  const resources = Object.values(snapshot.quarters).flatMap(resourceList)
     .filter(resource => resource.storage === "local")
     .map(resource => resource.url);
+  const images = Object.values(snapshot.quarters).flatMap(quarter => [
+    quarter.introduction?.imageAsset,
+    ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
+  ]).filter(asset => asset?.storage === "local")
+    .map(asset => asset.url);
+  return [...resources, ...images];
 }
 
 function updateNavigation(site, input) {
@@ -751,6 +787,11 @@ export function applyChange(snapshot, action, input) {
         const image = asLink(data.image, { optional: true, image: true, name: "La imagen de la lección" });
         if (image) lesson.image = image;
         else delete lesson.image;
+        delete lesson.imageAsset;
+      }
+      if (Object.hasOwn(data, "imageAsset")) {
+        lesson.imageAsset = managedImageAsset(quarter.id, `leccion-${String(lesson.number).padStart(2, "0")}`, data.imageAsset);
+        lesson.image = lesson.imageAsset.url;
       }
       break;
     }

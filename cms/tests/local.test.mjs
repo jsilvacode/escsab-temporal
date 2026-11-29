@@ -102,6 +102,22 @@ test("panel local de extremo a extremo con los dos catálogos y recuperación de
     await change("quarter.create", { year: 2027, quarterNumber: 1, title: "Trimestre futuro privado", startDate: "2027-01-02" });
     await post(`${base}/change`, editor, { version: draft.version, action: "site.update", data: { theme: {} } }, 403);
 
+    const introImageUpload = new FormData();
+    introImageUpload.append("file", new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xd9, 1)], "introduccion.jpg"));
+    const { body: { asset: introImage } } = await post(`${base}/assets`, editor, introImageUpload, 201);
+    assert.equal(introImage.kind, "image");
+    await change("quarter.update", { quarterId: "2026-q4", introduction: { imageAssetId: introImage.id } });
+    const introImageUrl = draft.snapshot.quarters["2026-q4"].introduction.image;
+    assert.match(introImageUrl, /^\/images\/editorial\/2026-q4\/introduccion-[a-f0-9]{12}\.jpg$/);
+
+    const lessonImageUpload = new FormData();
+    lessonImageUpload.append("file", new File([Uint8Array.of(0xff, 0xd8, 0xff, 0xd9, 2)], "leccion.jpg"));
+    const { body: { asset: lessonImage } } = await post(`${base}/assets`, editor, lessonImageUpload, 201);
+    assert.equal(lessonImage.kind, "image");
+    await change("lesson.update", { quarterId: "2026-q4", lessonId: "leccion-01", imageAssetId: lessonImage.id });
+    const lessonImageUrl = draft.snapshot.quarters["2026-q4"].lessons[0].image;
+    assert.match(lessonImageUrl, /^\/images\/editorial\/2026-q4\/leccion-01-[a-f0-9]{12}\.jpg$/);
+
     const q1 = draft.snapshot.quarters["2027-q1"];
     const q1Lesson = q1.lessons[0];
     const weekHtml = ["Sábado", "Domingo", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes"]
@@ -214,6 +230,8 @@ test("panel local de extremo a extremo con los dos catálogos y recuperación de
     assert.equal(state.release?.status, "ready", state.release?.error);
     assert.ok(state.release.changes.includes(`public${presentation.url}`));
     assert.ok(state.release.changes.includes(`public${attachment.url}`));
+    assert.ok(state.release.changes.includes(`public${introImageUrl}`));
+    assert.ok(state.release.changes.includes(`public${lessonImageUrl}`));
     assert.ok(!state.release.changes.some(path => path.includes("2027-q1")));
     const previewRedirect = await fetch(new URL(state.release.previewUrl, origin), { headers: { cookie: editor.cookie }, redirect: "manual" });
     assert.equal(previewRedirect.status, 303);
@@ -224,6 +242,10 @@ test("panel local de extremo a extremo con los dos catálogos y recuperación de
     const reading = await getPreview("/trimestres/2026-q4/lecciones/leccion-01/domingo");
     assert.equal(reading.status, 200);
     assert.match(await reading.text(), /Juan 3:16/);
+    assert.match(await reading.text(), new RegExp(lessonImageUrl.replaceAll("/", "\\/")));
+    const quarterHome = await getPreview("/trimestres/2026-q4/");
+    assert.equal(quarterHome.status, 200);
+    assert.match(await quarterHome.text(), new RegExp(introImageUrl.replaceAll("/", "\\/")));
     const historical = await getPreview("/trimestres/2026-q3/");
     assert.equal(historical.status, 200);
     assert.match(await historical.text(), /a los Corintios/);

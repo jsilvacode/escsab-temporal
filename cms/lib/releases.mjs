@@ -15,7 +15,7 @@ import { randomBytes } from "node:crypto";
 const execute = promisify(execFile);
 const releaseCookie = "es_cms_preview";
 const previewLifetime = 30 * 60 * 1000;
-const allowedReleasePath = /^(?:resource-automation\.json|src\/data\/(?:site-config\.json|cms-years\.json|quarters\/\d{4}-q[1-4]\.json)|public\/(?:resource-manifest\.json|manifests\/\d{4}-q[1-4]\.json|recursos\/\d{4}-q[1-4]\/[A-Za-z0-9._/-]+))$/;
+const allowedReleasePath = /^(?:resource-automation\.json|src\/data\/(?:site-config\.json|cms-years\.json|quarters\/\d{4}-q[1-4]\.json)|public\/(?:resource-manifest\.json|manifests\/\d{4}-q[1-4]\.json|(?:recursos|images\/editorial)\/\d{4}-q[1-4]\/[A-Za-z0-9._/-]+))$/;
 
 function inside(root, relativePath) {
   const absolute = resolve(root, relativePath);
