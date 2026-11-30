@@ -42,6 +42,7 @@ jobs:
         shell: bash
         env:
           CMS_CANDIDATE: ${{ github.sha }}
+          CMS_ALLOW_DRAFT_QUARTERS: "1"
         run: |
           CMS_BASE_SHA=$(git rev-parse HEAD)
           echo "CMS_BASE_SHA=$CMS_BASE_SHA" >> "$GITHUB_ENV"
