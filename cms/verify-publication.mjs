@@ -8,6 +8,8 @@ const allowedData = /^(?:resource-automation\.json|src\/data\/(?:site-config\.js
 const allowedAsset = /\.(?:html|pdf|pptx|mp3|mp4|download)$/i;
 const articleTags = new Set(["html", "head", "meta", "title", "body", "article", "h2", "p", "blockquote"]);
 const [base, candidate] = process.argv.slice(2);
+const allowStagingDrafts = process.env.CMS_ALLOW_DRAFT_QUARTERS === "1"
+  && process.env.GITHUB_REPOSITORY === "jsilvacode/escsab-temporal";
 
 function git(...args) {
   return execFileSync("git", args, { maxBuffer: 34 * 1024 * 1024 });
@@ -65,7 +67,7 @@ function verify() {
     git("merge-base", "--is-ancestor", restoreFrom, base);
     restoredPaths = new Set(localResourceUrls(load(restoreFrom)).map(editorialResourcePath));
   }
-  const issues = publicationIssues(snapshot);
+  const issues = publicationIssues(snapshot, { allowPartialNonActive: allowStagingDrafts });
   if (issues.length) throw new Error(issues.join("\n"));
   if (snapshot.registry.legacyQuarterId !== previous.registry.legacyQuarterId || snapshot.registry.schemaVersion !== previous.registry.schemaVersion) {
     throw new Error("El registro cambió campos que el CMS no puede modificar.");
@@ -74,8 +76,11 @@ function verify() {
   const entries = new Map(snapshot.registry.quarters.map(entry => [entry.catalog, entry]));
   const previousEntries = new Map(previous.registry.quarters.map(entry => [entry.id, entry]));
   for (const entry of snapshot.registry.quarters) {
-    if (entry.status === "draft" && (previousEntries.get(entry.id)?.status !== "draft" || changes.has(entry.catalog))) {
-      throw new Error("Los trimestres en preparación se guardan en el navegador.");
+    const previousEntry = previousEntries.get(entry.id);
+    const changedDraft = entry.status === "draft"
+      && (previousEntry?.status !== "draft" || changes.has(entry.catalog));
+    if (changedDraft && (!allowStagingDrafts || entry.catalog === snapshot.registry.activeCatalog)) {
+      throw new Error("Este sitio no admite la publicación de un trimestre en preparación.");
     }
   }
   const assets = new Map(resourceAssetUrls(snapshot).map(({ url, sha256 }) => [editorialResourcePath(url), sha256]));
