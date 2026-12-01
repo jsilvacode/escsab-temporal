@@ -68,6 +68,8 @@ export type Quarter = {
   introduction?: {
     subtitle?: string;
     author?: string;
+    authorBio?: string;
+    imageAlt?: string;
     image?: string;
     imageAsset?: ManagedEditorialImage;
     videoUrl?: string;

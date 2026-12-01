@@ -6,6 +6,7 @@ import { editorialResourcePath } from "./lib/publication-model.mjs";
 
 const allowedData = /^(?:resource-automation\.json|src\/data\/(?:site-config\.json|quarters\/\d{4}-q[1-4]\.json))$/;
 const allowedAsset = /\.(?:html|pdf|pptx|mp3|mp4|download)$/i;
+const allowedImage = /\.(?:png|jpe?g|gif|webp)$/i;
 const articleTags = new Set(["html", "head", "meta", "title", "body", "article", "h2", "p", "blockquote"]);
 const [base, candidate] = process.argv.slice(2);
 const allowStagingDrafts = process.env.CMS_ALLOW_DRAFT_QUARTERS === "1"
@@ -15,8 +16,16 @@ function git(...args) {
   return execFileSync("git", args, { maxBuffer: 34 * 1024 * 1024 });
 }
 
+function assetPath(path) {
+  if (!path.startsWith("public/")) return false;
+  const allowed = path.startsWith("public/images/editorial/") ? allowedImage : allowedAsset;
+  if (!allowed.test(path)) return false;
+  try { return editorialResourcePath(path.slice(6)) === path; }
+  catch { return false; }
+}
+
 function blob(ref, path) {
-  if (!allowedData.test(path) && !path.startsWith("public/recursos/")) throw new Error("Ruta no permitida: " + path);
+  if (!allowedData.test(path) && !assetPath(path)) throw new Error("Ruta no permitida: " + path);
   return git("show", ref + ":" + path);
 }
 
@@ -50,8 +59,7 @@ function verify() {
     if (!["000000", "100644"].includes(before) || !["000000", "100644"].includes(after) || !["A", "M", "D"].includes(status)) {
       throw new Error("La publicación incluye un archivo no permitido.");
     }
-    if (!allowedData.test(path) && (!path.startsWith("public/") ||
-        editorialResourcePath(path.slice(6)) !== path || !allowedAsset.test(path))) {
+    if (!allowedData.test(path) && !assetPath(path)) {
       throw new Error("La publicación solo puede editar contenido y materiales: " + path);
     }
     changes.set(path, status);
@@ -67,7 +75,7 @@ function verify() {
     git("merge-base", "--is-ancestor", restoreFrom, base);
     restoredPaths = new Set(localResourceUrls(load(restoreFrom)).map(editorialResourcePath));
   }
-  const issues = publicationIssues(snapshot, { allowPartialNonActive: allowStagingDrafts });
+  const issues = publicationIssues(snapshot, { allowPartialNonActive: allowStagingDrafts, allowTestActivation: allowStagingDrafts });
   if (issues.length) throw new Error(issues.join("\n"));
   if (snapshot.registry.legacyQuarterId !== previous.registry.legacyQuarterId || snapshot.registry.schemaVersion !== previous.registry.schemaVersion) {
     throw new Error("El registro cambió campos que el CMS no puede modificar.");
@@ -111,6 +119,11 @@ function verify() {
     } else if (!/^public\/recursos\/\d{4}-q[1-4]\/adjuntos\//.test(path)) {
       throw new Error("Los adjuntos deben servirse exclusivamente como descargas.");
     }
+  }
+  const previousAssets = new Map(resourceAssetUrls(previous).map(({ url, sha256 }) => [editorialResourcePath(url), sha256]));
+  for (const [path, expected] of assets) {
+    if (previousAssets.get(path) === expected || changes.has(path)) continue;
+    if (checksum(blob(candidate, path)) !== expected) throw new Error("El catálogo apunta a un archivo que no coincide: " + path);
   }
   return snapshot;
 }

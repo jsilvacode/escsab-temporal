@@ -3,11 +3,12 @@ import { renameSync, writeFileSync } from "node:fs";
 import { applyDueActivation, loadSnapshot, publicationIssues, snapshotFiles } from "./lib/catalog.mjs";
 
 const snapshot = loadSnapshot(process.cwd());
-const next = applyDueActivation(snapshot);
+const staging = process.env.GITHUB_REPOSITORY === "jsilvacode/escsab-temporal";
+const next = applyDueActivation(snapshot, new Date(), { allowTestActivation: staging });
 if (process.argv.includes("--check")) {
   console.log("pending=" + Boolean(next));
 } else if (next) {
-  const issues = publicationIssues(next);
+  const issues = publicationIssues(next, { allowPartialNonActive: staging, allowTestActivation: staging });
   if (issues.length) throw new Error(issues.join("\n"));
   const active = next.registry.activeCatalog;
   const id = next.registry.quarters.find(item => item.catalog === active).id;

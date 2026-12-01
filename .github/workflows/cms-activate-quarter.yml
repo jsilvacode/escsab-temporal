@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: cms-quarter-activation
+  group: weekly-resources
   cancel-in-progress: false
 
 permissions:
@@ -35,6 +35,8 @@ jobs:
           python-version: "3.12"
       - name: Activar y validar
         if: steps.schedule.outputs.pending == 'true'
+        env:
+          INCLUDE_DRAFT_QUARTERS: ${{ github.repository == 'jsilvacode/escsab-temporal' && '1' || '0' }}
         run: |
           npm ci
           node cms/activate-quarter.mjs

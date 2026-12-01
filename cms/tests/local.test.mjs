@@ -241,8 +241,9 @@ test("panel local de extremo a extremo con los dos catálogos y recuperación de
     const getPreview = path => fetch(previewOrigin + path, { headers: { cookie: previewCookie } });
     const reading = await getPreview("/trimestres/2026-q4/lecciones/leccion-01/domingo");
     assert.equal(reading.status, 200);
-    assert.match(await reading.text(), /Juan 3:16/);
-    assert.match(await reading.text(), new RegExp(lessonImageUrl.replaceAll("/", "\\/")));
+    const readingHtml = await reading.text();
+    assert.match(readingHtml, /Juan 3:16/);
+    assert.ok(readingHtml.includes(lessonImageUrl));
     const quarterHome = await getPreview("/trimestres/2026-q4/");
     assert.equal(quarterHome.status, 200);
     assert.match(await quarterHome.text(), new RegExp(introImageUrl.replaceAll("/", "\\/")));

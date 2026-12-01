@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { createHash } from "node:crypto";
 import { applyChange, loadSnapshot, snapshotFiles } from "../lib/catalog.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -38,7 +39,14 @@ test("el sitio temporal publica borradores parciales sin cambiar el trimestre vi
     candidateSnapshot = applyChange(candidateSnapshot, "quarter.create", {
       year: 2027, quarterNumber: 1, startDate: "2027-01-02", title: "Trimestre parcial para probar",
     });
-    candidateSnapshot.quarters["2027-q1"].description = "Introducción parcial";
+    const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jK8kAAAAASUVORK5CYII=", "base64");
+    const imageAsset = { name: "portada.png", kind: "image", sizeBytes: png.length,
+      sha256: "sha256:" + createHash("sha256").update(png).digest("hex") };
+    candidateSnapshot = applyChange(candidateSnapshot, "quarter.update", { quarterId: "2027-q1",
+      description: "Introducción parcial", coverImageAsset: imageAsset });
+    const path = join(directory, "public", candidateSnapshot.quarters["2027-q1"].coverImage);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, png);
     await writeSnapshot(directory, candidateSnapshot);
     git(directory, "add", ".");
     git(directory, "commit", "-m", "cms draft");
@@ -54,6 +62,16 @@ test("el sitio temporal publica borradores parciales sin cambiar el trimestre vi
       env: { ...process.env, CMS_ALLOW_DRAFT_QUARTERS: "1", GITHUB_REPOSITORY: "jsilvacode/escsab-temporal" },
     });
     assert.equal(staging.status, 0, staging.stderr);
+    await writeFile(path, "No es una imagen PNG");
+    git(directory, "add", ".");
+    git(directory, "commit", "--amend", "--no-edit");
+    const invalid = spawnSync(process.execPath, [verifier, base, git(directory, "rev-parse", "HEAD")], {
+      cwd: directory,
+      encoding: "utf8",
+      env: { ...process.env, CMS_ALLOW_DRAFT_QUARTERS: "1", GITHUB_REPOSITORY: "jsilvacode/escsab-temporal" },
+    });
+    assert.notEqual(invalid.status, 0);
+    assert.match(invalid.stderr, /huella distinta/);
 
     const wrongRepository = spawnSync(process.execPath, [verifier, base, candidate], {
       cwd: directory,

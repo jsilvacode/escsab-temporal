@@ -48,6 +48,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
   const history = () => versions.map(({ id, at, label, parent }) => ({ id, at, label, canUndo: Boolean(versionFor(parent)) }));
   const config = JSON.parse(await readFile(join(root, "vercel.json"), "utf8"));
   const adminHeaders = config.headers.find(rule => rule.source.startsWith("/admin("))?.headers ?? [];
+  const previewHeaders = config.headers.find(rule => rule.source.startsWith("/vista-editorial("))?.headers ?? [];
 
   function assetPath(checksum) {
     requireCondition(shaPattern.test(checksum), 422, "La huella del archivo no es válida.");
@@ -60,7 +61,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
     const output = join(dataDir, "sitio-" + revisionId());
     try {
       await build({ root, workspace, original, snapshot: version.snapshot, revision: version.id,
-        readAsset: checksum => readFile(assetPath(checksum)) });
+        readAsset: checksum => readFile(assetPath(checksum)), previewDrafts: true });
       await rename(join(workspace, "dist"), output);
       const stateTemp = join(staging, "versiones.json");
       await writeFile(stateTemp, JSON.stringify(nextVersions), { mode: 0o600 });
@@ -79,7 +80,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
   }
 
   function newVersion(snapshot, label) {
-    const issues = publicationIssues(snapshot);
+    const issues = publicationIssues(snapshot, { allowPartialNonActive: true, allowTestActivation: true });
     requireCondition(!issues.length, 422, issues[0]);
     requireCondition(snapshotDigest(snapshot) !== snapshotDigest(latest().snapshot), 409,
       "No hay cambios publicados. Los trimestres en preparación siguen en el borrador.");
@@ -128,7 +129,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
     if (work || !dist) return;
     const current = now();
     const waitingToRetry = activationRetry?.version === latest().id && current.valueOf() < activationRetry.after;
-    const snapshot = waitingToRetry ? null : applyDueActivation(latest().snapshot, current);
+    const snapshot = waitingToRetry ? null : applyDueActivation(latest().snapshot, current, { allowTestActivation: true });
     if (snapshot) {
       start(snapshot, "Activación programada");
       await work;
@@ -161,6 +162,9 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
         for (const { key, value } of adminHeaders) {
           response.setHeader(key, key === "Content-Security-Policy" ? value.replace(/connect-src [^;]+/, "connect-src 'self'") : value);
         }
+      }
+      if (path === "/vista-editorial" || path.startsWith("/vista-editorial/")) {
+        for (const { key, value } of previewHeaders) response.setHeader(key, value);
       }
       if (!path.startsWith("/admin/sandbox/")) {
         requireCondition(["GET", "HEAD"].includes(request.method), 405, "Método no permitido.");
@@ -217,7 +221,8 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
           throw new HttpError(422, "El borrador no tiene un catálogo válido: " + error.message);
         }
         const live = latest();
-        const next = mergeEditorialSnapshot(base.snapshot, publishableSnapshot(edited, base.snapshot), live.snapshot);
+        const editorial = form.get("partial") === "1" ? edited : publishableSnapshot(edited, base.snapshot);
+        const next = mergeEditorialSnapshot(base.snapshot, editorial, live.snapshot);
         const expected = new Set(resourceAssetUrls(next).map(item => item.sha256));
         for (const asset of form.getAll("asset")) {
           requireCondition(asset instanceof File && asset.size > 0 && asset.size <= 32 * 1024 * 1024 &&

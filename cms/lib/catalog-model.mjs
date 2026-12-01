@@ -259,11 +259,16 @@ function updateQuarter(quarter, data) {
     else delete quarter.coverImage;
     delete quarter.coverImageAsset;
   }
+  if (Object.hasOwn(data, "coverImageAsset")) {
+    quarter.coverImageAsset = managedImageAsset(quarter.id, "portada", data.coverImageAsset);
+    quarter.coverImage = quarter.coverImageAsset.url;
+  }
   if (Object.hasOwn(data, "introduction")) {
     const input = asObject(data.introduction, "La ficha de introducción");
     const intro = { ...quarter.introduction };
     cloneChangedText(intro, input, {
       subtitle: ["El subtítulo", 500, true], author: ["El autor", 120, true],
+      authorBio: ["La biografía del autor", 5000, true], imageAlt: ["El texto alternativo", 260, true],
       videoCaption: ["El texto del video", 300, true],
     });
     if (Object.hasOwn(input, "image")) {
@@ -290,7 +295,7 @@ function updateQuarter(quarter, data) {
   }
 }
 
-function updateQuarterStatus(snapshot, quarter, data) {
+function updateQuarterStatus(snapshot, quarter, data, { allowTestActivation }) {
   const entry = snapshot.registry.quarters.find(item => item.id === quarter.id);
   const status = Object.hasOwn(data, "status") ? asOption(data.status, statuses, "El estado") : entry.status;
   const isActive = entry.catalog === snapshot.registry.activeCatalog;
@@ -299,9 +304,9 @@ function updateQuarterStatus(snapshot, quarter, data) {
   requireCondition(status !== "draft" || entry.status === "draft", "Archiva el trimestre para conservar sus enlaces públicos.");
   requireCondition(status === "published" || snapshot.registry.scheduledActivation?.quarterId !== quarter.id,
     "Cancela la activación programada antes de archivar el trimestre.");
-  if (status !== "draft" && entry.status === "draft") {
-    const [issue] = quarterIssues(quarter, status);
-    if (issue) throw new CatalogError(issue);
+  if (status !== "draft" && entry.status === "draft" || makeActive) {
+    const issues = allowTestActivation ? stagingActivationIssues(quarter) : quarterIssues(quarter, status);
+    if (issues.length) throw new CatalogError(issues[0]);
   }
   entry.status = status;
   if (makeActive) {
@@ -319,7 +324,7 @@ export function chileDate(now = new Date()) {
   return [parts.year, parts.month, parts.day].join("-");
 }
 
-function scheduleQuarter(snapshot, quarter, date) {
+function scheduleQuarter(snapshot, quarter, date, { allowTestActivation }) {
   const { registry } = snapshot;
   if (date === "") {
     if (registry.scheduledActivation?.quarterId === quarter.id) delete registry.scheduledActivation;
@@ -327,17 +332,22 @@ function scheduleQuarter(snapshot, quarter, date) {
   }
   asDate(date, "La fecha de activación");
   const entry = registry.quarters.find(item => item.id === quarter.id);
+  if (allowTestActivation && entry.status === "draft") {
+    const issues = stagingActivationIssues(quarter);
+    if (issues.length) throw new CatalogError(issues[0]);
+    entry.status = "published";
+  }
   requireCondition(entry.status === "published", "Deja el trimestre listo para publicar antes de programar su vigencia.");
   requireCondition(entry.catalog !== registry.activeCatalog, "Este trimestre ya está vigente.");
   registry.scheduledActivation = { quarterId: quarter.id, date };
 }
 
-export function applyDueActivation(snapshot, now = new Date()) {
+export function applyDueActivation(snapshot, now = new Date(), options = {}) {
   const schedule = snapshot.registry.scheduledActivation;
   if (!schedule || !Number.isFinite(timestampFor(schedule.date)) || schedule.date > chileDate(now)) return null;
   const entry = snapshot.registry.quarters.find(quarter => quarter.id === schedule.quarterId);
   requireCondition(entry?.status === "published", "El trimestre programado debe estar publicado.");
-  return applyChange(snapshot, "quarter.activate", { quarterId: schedule.quarterId });
+  return applyChange(snapshot, "quarter.activate", { quarterId: schedule.quarterId }, options);
 }
 
 function validatedReference(value, name) {
@@ -648,6 +658,7 @@ export function resourceAssetUrls(snapshot) {
     .filter(resource => resource.cmsManaged && resource.storage === "local")
     .map(resource => ({ url: resource.url, sha256: resource.checksum }));
   const images = Object.values(snapshot.quarters).flatMap(quarter => [
+    quarter.coverImageAsset,
     quarter.introduction?.imageAsset,
     ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
   ]).filter(asset => asset?.cmsManaged && asset.storage === "local")
@@ -660,6 +671,7 @@ export function localResourceUrls(snapshot) {
     .filter(resource => resource.storage === "local")
     .map(resource => resource.url);
   const images = Object.values(snapshot.quarters).flatMap(quarter => [
+    quarter.coverImageAsset,
     quarter.introduction?.imageAsset,
     ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
   ]).filter(asset => asset?.storage === "local")
@@ -755,7 +767,7 @@ function updateSite(snapshot, data) {
   }
 }
 
-export function applyChange(snapshot, action, input) {
+export function applyChange(snapshot, action, input, options = {}) {
   const data = asObject(input, "La edición");
   const next = structuredClone(snapshot);
   if (action === "year.create") {
@@ -775,9 +787,9 @@ export function applyChange(snapshot, action, input) {
   const quarter = getQuarter(next, data.quarterId);
   switch (action) {
     case "quarter.update": updateQuarter(quarter, data); break;
-    case "quarter.status": updateQuarterStatus(next, quarter, data); break;
-    case "quarter.activate": updateQuarterStatus(next, quarter, { status: "published", active: true }); break;
-    case "quarter.schedule": scheduleQuarter(next, quarter, data.date); break;
+    case "quarter.status": updateQuarterStatus(next, quarter, data, options); break;
+    case "quarter.activate": updateQuarterStatus(next, quarter, { status: "published", active: true }, options); break;
+    case "quarter.schedule": scheduleQuarter(next, quarter, data.date, options); break;
     case "lesson.update": {
       const lesson = getLesson(quarter, data.lessonId);
       cloneChangedText(lesson, data, {
@@ -828,8 +840,7 @@ export function applyChange(snapshot, action, input) {
   return next;
 }
 
-function quarterIssues(quarter, status, { allowIncomplete = false } = {}) {
-  if (status === "draft") return [];
+function quarterIssues(quarter, _status, { allowIncomplete = false, verifyDates = !allowIncomplete } = {}) {
   const issues = [];
   if (!allowIncomplete && (!quarter.title?.trim() || !quarter.description?.trim() || !quarter.dateRange?.trim())) {
     issues.push(`${quarter.id}: completa el título, el período y la introducción del trimestre.`);
@@ -850,7 +861,7 @@ function quarterIssues(quarter, status, { allowIncomplete = false } = {}) {
     }
     for (const day of lesson.days) {
       const date = timestampFor(day.date);
-      if (!allowIncomplete && (!Number.isFinite(date) || (previousDate !== undefined && date !== previousDate + 86_400_000))) {
+      if (verifyDates && (!Number.isFinite(date) || (previousDate !== undefined && date !== previousDate + 86_400_000))) {
         issues.push(`${label}: revisa la continuidad de la fecha de ${day.dayName}.`);
       }
       previousDate = Number.isFinite(date) ? date : undefined;
@@ -863,7 +874,17 @@ function quarterIssues(quarter, status, { allowIncomplete = false } = {}) {
   return issues;
 }
 
-export function publicationIssues(snapshot, { allowPartialNonActive = false } = {}) {
+function stagingActivationIssues(quarter) {
+  const issues = quarterIssues(quarter, "published", { allowIncomplete: true, verifyDates: true });
+  const readable = quarter.description?.trim()
+    || quarter.lessons.some(lesson => lesson.days.some(day => day.contentMarkdown?.trim() || day.contentBlocks?.length));
+  if (!quarter.title?.trim() || !quarter.dateRange?.trim() || !readable) {
+    issues.push(`${quarter.id}: guarda el título, las fechas y al menos una lectura antes de activar.`);
+  }
+  return issues;
+}
+
+export function publicationIssues(snapshot, { allowPartialNonActive = false, allowTestActivation = false } = {}) {
   const { registry, quarters } = snapshot;
   const issues = [];
   const active = registry.quarters.find(entry => entry.catalog === registry.activeCatalog);
@@ -879,8 +900,12 @@ export function publicationIssues(snapshot, { allowPartialNonActive = false } = 
   if (!legacy || legacy.status === "draft") issues.push("El trimestre histórico debe seguir disponible para los enlaces existentes.");
   for (const entry of registry.quarters) {
     if (!quarters[entry.id]) issues.push(`${entry.id}: falta su catálogo.`);
-    else issues.push(...quarterIssues(quarters[entry.id], entry.status, {
-      allowIncomplete: allowPartialNonActive && entry.catalog !== registry.activeCatalog,
+    else if (!statuses.includes(entry.status)) issues.push(`${entry.id}: el estado del trimestre no es válido.`);
+    else if (allowTestActivation && (entry === active || entry.id === schedule?.quarterId)) {
+      issues.push(...stagingActivationIssues(quarters[entry.id]));
+    } else issues.push(...quarterIssues(quarters[entry.id], entry.status, {
+      allowIncomplete: entry.status === "draft" || allowPartialNonActive
+        && entry.catalog !== registry.activeCatalog && entry.id !== schedule?.quarterId,
     }));
   }
   return issues;

@@ -52,8 +52,11 @@ export function githubClient(token, fetcher = fetch) {
     if (repo.full_name !== repository || repo.default_branch !== "main" || repo.permissions?.push === false) {
       throw new Error("Conecta una cuenta con permiso para publicar en el repositorio de Escuela Sabática.");
     }
-    // A public repo can return read metadata to a token without any write grant.
-    await call("/git/ref/heads/main");
+    const { object } = await call("/git/ref/heads/main");
+    // Public metadata is readable even if this token cannot write. This unattached
+    // marker checks Contents permissions without updating a branch or deploying.
+    await call("/git/blobs", { method: "POST", body: { encoding: "utf-8", content: "Escuela Sabática CL · comprobación de publicación" } });
+    return { main: object.sha };
   }
 
   async function readSnapshot(sha) {
@@ -74,17 +77,18 @@ export function githubClient(token, fetcher = fetch) {
     return snapshotFromDocuments(path => documents.get(path));
   }
 
-  async function prepare({ base, snapshot, readAsset, restoreFrom }) {
+  async function prepare({ base, snapshot, readAsset, restoreFrom, includeDrafts = false }) {
     const main = (await call("/git/ref/heads/main")).object.sha;
     const [commit, latest] = await Promise.all([call("/git/commits/" + main), readSnapshot(main)]);
-    const merged = mergeEditorialSnapshot(base, publishableSnapshot(snapshot, base), latest);
+    const editorial = includeDrafts ? snapshot : publishableSnapshot(snapshot, base);
+    const merged = mergeEditorialSnapshot(base, editorial, latest);
     const schedule = merged.registry.scheduledActivation;
     if (restoreFrom && schedule?.date <= chileDate() &&
       JSON.stringify(schedule) !== JSON.stringify(latest.registry.scheduledActivation)) {
       merged.registry = { ...merged.registry };
       delete merged.registry.scheduledActivation;
     }
-    const issues = publicationIssues(merged);
+    const issues = publicationIssues(merged, { allowPartialNonActive: includeDrafts, allowTestActivation: includeDrafts });
     if (issues.length) throw Object.assign(new Error("Completa las lecciones antes de publicar el trimestre."), { details: issues.slice(0, 12) });
     const files = snapshotFiles(latest);
     const currentAssets = new Map(resourceAssetUrls(latest).map(({ url, sha256 }) => [url, sha256]));
@@ -114,17 +118,17 @@ export function githubClient(token, fetcher = fetch) {
     for (const url of oldUrls) {
       if (!newUrls.has(url)) tree.push({ path: editorialResourcePath(url), mode: "100644", type: "blob", sha: null });
     }
-    if (!tree.length) throw new Error("Todavía no hay cambios para publicar. Los trimestres en preparación siguen en tu borrador.");
+    if (!tree.length) throw new Error("La selección ya coincide con lo que está publicado.");
     const { sha: treeSha } = await call("/git/trees", { method: "POST", body: { base_tree: commit.tree.sha, tree } });
     const message = restoreFrom ? "content(cms): reversión editorial\n\nCMS-Restore-From: " + restoreFrom : "content(cms): publicación editorial";
     const { sha: candidate } = await call("/git/commits", { method: "POST", body: { message, tree: treeSha, parents: [main] } });
-    return { candidate, main, branch: "cms/publicar/" + crypto.randomUUID(), queuedAt: new Date().toISOString() };
+    return { candidate, main, snapshot: merged, branch: "cms/publicar/" + crypto.randomUUID(), queuedAt: new Date().toISOString() };
   }
 
-  async function undo(revision) {
+  async function undo(revision, { includeDrafts = false } = {}) {
     if (![revision.id, revision.before].every(sha => /^[a-f0-9]{40}$/.test(sha ?? ""))) throw new Error("La versión anterior no está disponible.");
     const [base, snapshot] = await Promise.all([readSnapshot(revision.id), readSnapshot(revision.before)]);
-    return prepare({ base, snapshot, restoreFrom: revision.before });
+    return prepare({ base, snapshot, restoreFrom: revision.before, includeDrafts });
   }
 
   async function submit(publication) {

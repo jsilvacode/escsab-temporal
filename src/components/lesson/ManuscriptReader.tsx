@@ -2,6 +2,8 @@ import { useState } from "react";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import type { BibleReference } from "@app-types/bible";
 import { findBibleReferenceMatches } from "@lib/bibleReferenceParser";
+import { groupReadingLines } from "@lib/readingMarkdown";
+import { InlineReading, ReadingTable } from "./ReadingMarkup";
 
 type Props = {
   text: string;
@@ -39,34 +41,25 @@ function findReferences(text: string, onOpen: (ref: BibleReference) => void): Re
   return parts;
 }
 
-function renderInline(text: string, onOpen: (ref: BibleReference) => void): React.ReactNode[] {
-  const parts: React.ReactNode[] = [];
-  const emphasis = /(\*\*([^*]+)\*\*|\*([^*]+)\*|_([^_]+)_)/g;
-  let cursor = 0;
-  let match: RegExpExecArray | null;
-  while ((match = emphasis.exec(text)) !== null) {
-    if (match.index > cursor) parts.push(...findReferences(text.slice(cursor, match.index), onOpen));
-    const content = match[2] ?? match[3] ?? match[4] ?? "";
-    parts.push(match[2]
-      ? <strong key={`${match.index}-${content}`}>{findReferences(content, onOpen)}</strong>
-      : <em key={`${match.index}-${content}`}>{findReferences(content, onOpen)}</em>);
-    cursor = match.index + match[0].length;
-  }
-  if (cursor < text.length) parts.push(...findReferences(text.slice(cursor), onOpen));
-  return parts;
-}
-
 export function ManuscriptReader({ text }: Props) {
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
-  const heading = /^(#{1,4})\s+(.+)$/.exec(text);
-  const quote = /^>\s?(.*)$/.exec(text);
-  const content = heading?.[2] ?? quote?.[1] ?? text;
-  const children = renderInline(content, setActiveReference);
+  const render = (value: string) => <InlineReading text={value} referenceText={part => findReferences(part, setActiveReference)} />;
   return (
     <>
-      {heading ? (
-        heading[1].length <= 2 ? <h3>{children}</h3> : <h4>{children}</h4>
-      ) : quote ? <blockquote>{children}</blockquote> : <p>{children}</p>}
+      {groupReadingLines(text.split("\n")).map(group => {
+        if (group.kind === "table") return <ReadingTable key={group.index} header={group.header} rows={group.rows} render={render} />;
+        if (group.kind === "list") {
+          const List = group.ordered ? "ol" : "ul";
+          return <List key={group.index}>{group.rows.map((item, index) => <li key={index}>{render(item)}</li>)}</List>;
+        }
+        const heading = /^(#{1,4})\s+(.+)$/.exec(group.text);
+        if (heading) {
+          const Heading = heading[1].length <= 2 ? "h3" : "h4";
+          return <Heading key={group.index}>{render(heading[2])}</Heading>;
+        }
+        if (group.text.startsWith("> ")) return <blockquote key={group.index}>{render(group.text.slice(2))}</blockquote>;
+        return group.text.trim() && <p key={group.index}>{render(group.text)}</p>;
+      })}
       <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} />
     </>
   );

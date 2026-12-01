@@ -1,4 +1,5 @@
 ---
+import { ReaderHero } from "./ReaderHero";
 import type { Quarter, Lesson } from "@app-types/lesson";
 
 type Props = {
@@ -19,14 +20,4 @@ const heroSubtitle = subtitle ?? quarter?.subtitle ?? "";
 const heroEyebrow = eyebrow ?? (quarter ? `Temas del trimestre · ${quarter.dateRange}` : "");
 ---
 
-<section class="hero" aria-labelledby="hero-title">
-  {heroImage && <img src={heroImage} alt={heroTitle} />}
-  <div class="hero-content">
-    {heroEyebrow && <span class="eyebrow">{heroEyebrow}</span>}
-    <h1 id="hero-title">{heroTitle}</h1>
-    {heroSubtitle && variant === "home" && (
-      <blockquote class="hero-verse">{heroSubtitle}</blockquote>
-    )}
-    {heroSubtitle && variant !== "home" && <p>{heroSubtitle}</p>}
-  </div>
-</section>
+<ReaderHero title={heroTitle} image={heroImage} subtitle={heroSubtitle} eyebrow={heroEyebrow} variant={variant} />

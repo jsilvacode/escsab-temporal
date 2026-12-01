@@ -24,6 +24,8 @@ export function assignImportedFragment(snapshot, job, data) {
       description: content,
       introduction: {
         ...(title ? { subtitle: title } : {}),
+        ...(part.suggestedAuthor && { author: part.suggestedAuthor }),
+        ...(part.suggestedAuthorBio && { authorBio: part.suggestedAuthorBio }),
         contentSource: sourceMetadata(item, part),
         studyReferences: referenceLabels([title, content].filter(Boolean).join("\n")),
       },
@@ -57,7 +59,7 @@ export function automaticImportAssignments(job, target, snapshot) {
     (item.result?.fragments ?? []).map((fragment, fragmentIndex) => ({ item, itemIndex, fragment, fragmentIndex })));
 
   if (target.element === "introduction") {
-    const matches = fragments.filter(({ fragment }) => fragment.suggestedContentType === "quarter-introduction");
+    const matches = fragments.filter(({ fragment }) => !fragment.suggestedDayId && !fragment.suggestedLessonNumber);
     if (fragments.length !== 1 || matches.length !== 1) {
       return { ready: false, reason: "No se reconoció una única introducción del trimestre." };
     }
@@ -76,20 +78,28 @@ export function automaticImportAssignments(job, target, snapshot) {
   if (target.element !== "lesson") return { ready: false, reason: "Este destino requiere una revisión manual." };
   const lesson = quarter.lessons?.find(item => item.id === target.lessonId);
   if (!lesson || lesson.days?.length !== 7) return { ready: false, reason: "La lección seleccionada no tiene siete días." };
-  if (job.items.some(item => item.result?.warnings?.length) || fragments.some(({ fragment }) => fragment.warnings?.length)) {
-    return { ready: false, reason: "El análisis detectó puntos que requieren revisión antes de guardar la lección." };
+  if (fragments.some(({ fragment, item }) => {
+    const number = fragment.suggestedLessonNumber ?? item.result?.sourceLessonNumber;
+    return number && number !== lesson.number;
+  })) {
+    return { ready: false, reason: "El archivo indica otra lección. Comprueba el número antes de guardar." };
   }
 
+  const ambiguous = new Set();
+  const dated = new Set();
   const byDay = new Map();
   for (const { fragment, itemIndex, fragmentIndex } of fragments) {
     const destination = fragment.destination;
     if (!destination || destination.quarterId !== quarter.id || destination.lessonId !== lesson.id) continue;
     if (!lesson.days.some(day => day.id === destination.dayId)) continue;
     if (byDay.has(destination.dayId)) {
-      return { ready: false, reason: "El archivo contiene más de una sección para el mismo día." };
+      ambiguous.add(destination.dayId);
+      continue;
     }
-    if (!String(fragment.text ?? "").trim()) {
-      return { ready: false, reason: "Hay una sección sin contenido; revisa el archivo antes de guardarlo." };
+    if (!String(fragment.text ?? "").trim() || fragment.warnings?.length) continue;
+    if (fragment.suggestedDate && destination.date && fragment.suggestedDate !== destination.date) {
+      dated.add(destination.dayId);
+      continue;
     }
     const keyVerse = fragment.suggestedKeyVerse;
     byDay.set(destination.dayId, {
@@ -103,13 +113,21 @@ export function automaticImportAssignments(job, target, snapshot) {
       ...(keyVerse?.text ? { keyVerseText: keyVerse.text } : {}),
     });
   }
-  if (fragments.length !== 7) {
-    return { ready: false, reason: `Se reconocieron ${fragments.length} secciones; una lección completa debe tener exactamente 7.` };
+  for (const key of ambiguous) byDay.delete(key);
+  const assignments = lesson.days.map(day => byDay.get(day.id)).filter(Boolean);
+  const missing = lesson.days.filter(day => !byDay.has(day.id)).map(day => day.dayName ?? day.id);
+  if (ambiguous.size) {
+    return { ready: false, assignments, reason: "El archivo contiene más de una sección para el mismo día. Revisa " + missing.join(", ") + "." };
   }
-  if (byDay.size !== 7) {
-    return { ready: false, reason: `Se reconocieron ${byDay.size} de 7 días. Revisa el resultado antes de guardar.` };
+  if (dated.size) {
+    return { ready: false, assignments, reason: "Las fechas del archivo y del trimestre difieren. Revisa " + missing.join(", ") + "." };
   }
-  return { ready: true, assignments: lesson.days.map(day => byDay.get(day.id)) };
+  if (fragments.length !== 7 || byDay.size !== 7 || job.items.some(item => item.result?.warnings?.length)) {
+    return { ready: false, assignments, reason: missing.length
+      ? "Se reconocieron " + byDay.size + " de 7 días. Revisa " + missing.join(", ") + "."
+      : "Hay secciones adicionales o avisos que requieren revisión." };
+  }
+  return { ready: true, assignments };
 }
 
 export function referenceLabels(text) {
@@ -129,6 +147,7 @@ export function importDestination(snapshot, scope, fragment) {
   const lessons = scope.level === "quarter" ? quarter.lessons : quarter.lessons.filter(lesson => lesson.id === scope.lessonId);
   const matching = lessons.flatMap(lesson => lesson.days.filter(day => {
     if (scope.level === "day") return day.id === scope.dayId;
+    if (scope.element === "lesson" && fragment.suggestedDayId) return day.id === fragment.suggestedDayId;
     if (fragment.suggestedDate && day.date === fragment.suggestedDate) return true;
     return day.id === fragment.suggestedDayId &&
       (scope.level === "week" || lesson.number === fragment.suggestedLessonNumber);

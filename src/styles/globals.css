@@ -2888,3 +2888,9 @@ button.sidebar-ppt-card {
   .article-content h2 { font-size: 15pt !important; }
   .article-content h3 { font-size: 13pt !important; }
 }
+
+.reading-table-wrap { max-width: 100%; overflow-x: auto; margin: 1.1rem 0; }
+.reading-table { width: 100%; min-width: 20rem; border-collapse: collapse; font-size: .92em; }
+.reading-table th, .reading-table td { padding: .6rem .8rem; border: 1px solid var(--color-ivory-300, #ded7c8); text-align: start; vertical-align: top; }
+.reading-table th { background: var(--color-ivory-100, #f4efe4); }
+.answer-space { display: inline-block; min-width: 4rem; height: 1em; border-bottom: 1px solid currentColor; }

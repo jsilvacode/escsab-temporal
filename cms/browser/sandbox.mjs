@@ -18,12 +18,13 @@ export function sandboxClient() {
     return response;
   }
 
-  async function publish(draft, readAsset) {
+  async function publish(draft, readAsset, { partial = false } = {}) {
     const form = new FormData();
     form.set("base", draft.commit);
     form.set("snapshot", JSON.stringify(draft.snapshot));
     const previous = new Map(resourceAssetUrls(draft.base).map(item => [item.url, item.sha256]));
-    const changed = resourceAssetUrls(publishableSnapshot(draft.snapshot, draft.base))
+    if (partial) form.set("partial", "1");
+    const changed = resourceAssetUrls(partial ? draft.snapshot : publishableSnapshot(draft.snapshot, draft.base))
       .filter(item => previous.get(item.url) !== item.sha256);
     for (const checksum of new Set(changed.map(item => item.sha256))) {
       form.append("asset", new Blob([await readAsset(checksum)]), checksum);

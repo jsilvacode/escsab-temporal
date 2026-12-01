@@ -1,0 +1,66 @@
+import { button, el, feedback } from "./dom.mjs";
+
+export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, section }) {
+  if (!await ctx.saveEditing()) return;
+  const draft = ctx.currentDraft();
+  const source = draft?.snapshot.quarters[quarterId];
+  if (!source) return;
+  const quarter = structuredClone(source);
+  const objectUrls = [];
+  const attach = async (target, key, asset) => {
+    if (!asset) return;
+    try {
+      const blob = await ctx.draftRequest("preview-image/" + asset.sha256);
+      const url = URL.createObjectURL(blob);
+      objectUrls.push(url);
+      target[key] = url;
+    } catch {
+      // A previously published image can live on the site rather than this browser.
+    }
+  };
+  await Promise.all([
+    attach(quarter, "coverImage", quarter.coverImageAsset),
+    attach(quarter.introduction, "image", quarter.introduction?.imageAsset),
+    ...quarter.lessons.map(lesson => attach(lesson, "image", lesson.imageAsset)),
+  ]);
+
+  const opener = document.activeElement;
+  const iframe = el("iframe", {
+    src: "/vista-editorial/", title: "Página del lector con el borrador", referrerpolicy: "no-referrer",
+  });
+  const status = el("div", { class: "preview-status" }, feedback("Abriendo la página con el borrador…"));
+  const dialog = el("dialog", { class: "editorial-preview", "aria-labelledby": "editorial-preview-title" },
+    el("header", { class: "dialog-head" },
+      el("div", {}, el("h2", { id: "editorial-preview-title" }, "Vista previa privada"),
+        el("p", { class: "muted small" }, "Guardado en este navegador")),
+      el("div", { class: "row" },
+        button("Vista móvil", { appearance: "secondary small", "aria-pressed": "false", onClick: event => {
+          const mobile = dialog.classList.toggle("preview-mobile");
+          event.currentTarget.setAttribute("aria-pressed", String(mobile));
+        } }),
+        button("Volver a editar", { autofocus: true, onClick: () => dialog.close() }))),
+    status, iframe);
+  function receive(event) {
+    if (event.origin !== location.origin || event.source !== iframe.contentWindow) return;
+    if (event.data?.type === "escuela:preview-ready") {
+      iframe.contentWindow.postMessage({ type: "escuela:preview", quarter, lessonId, dayId, section }, location.origin);
+    }
+    if (event.data?.type === "escuela:preview-opened") {
+      clearTimeout(waiting);
+      status.hidden = true;
+    }
+  }
+  const waiting = setTimeout(() => {
+    status.replaceChildren(feedback("No pudimos abrir la vista previa. Cierra esta ventana e inténtalo de nuevo.", "warn"));
+  }, 9000);
+  window.addEventListener("message", receive);
+  dialog.addEventListener("close", () => {
+    window.removeEventListener("message", receive);
+    clearTimeout(waiting);
+    for (const url of objectUrls) URL.revokeObjectURL(url);
+    dialog.remove();
+    opener?.focus();
+  }, { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}

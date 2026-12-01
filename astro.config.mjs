@@ -29,6 +29,7 @@ export default defineConfig({
           if (!/^\d{4}-q[1-4]$/.test(quarter.id)) throw new Error("Invalid draft quarter id");
           await fs.rm(path.join(output, "recursos", quarter.id), { recursive: true, force: true });
           await fs.rm(path.join(output, "images", quarter.id), { recursive: true, force: true });
+          await fs.rm(path.join(output, "images", "editorial", quarter.id), { recursive: true, force: true });
           await fs.rm(path.join(output, "manifests", `${quarter.id}.json`), { force: true });
         }
       },

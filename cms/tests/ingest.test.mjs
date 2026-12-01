@@ -123,6 +123,14 @@ test("HTML de introducción extrae el artículo, omite índice y créditos y rec
   assert.deepEqual(intro.referenceSuggestions, ["Daniel 9:24-27", "Apocalipsis 1:18"]);
 });
 
+test("una tabla HTML de estudio conserva sus columnas y los espacios de respuesta", async () => {
+  const result = await ingestItem({ name: "ejercicio.html", text: "<article><table><tr><th>Cita</th><th>Respuesta</th></tr>" +
+    '<tr><td>Dan. 7:13, 22</td><td><span class="blank-line"></span></td></tr></table></article>' });
+  assert.match(result.fragments[0].text, /\| Cita \| Respuesta \|\n\| --- \| --- \|/);
+  assert.match(result.fragments[0].text, /\| Dan\. 7:13, 22 \| ____ \|/);
+  assert.ok(result.fragments[0].referenceSuggestions.includes("Daniel 7:22"));
+});
+
 test("Markdown de archivo lee metadatos y detecta un versículo clave con referencia", async () => {
   const result = await ingestItem({
     name: "lectura.md",

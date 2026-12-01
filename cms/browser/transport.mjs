@@ -1,9 +1,10 @@
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
-import { applyChange, chileDate, listQuarters, publicationIssues } from "../lib/catalog-model.mjs";
+import { applyChange, chileDate, listQuarters, publicationIssues, resourceAssetUrls } from "../lib/catalog-model.mjs";
 import { adventechLessonUrls, lessonIndexLinks } from "../lib/ingest-text.mjs";
 import { assignImportedFragment, importDestination, referenceLabels } from "../lib/lesson-import.mjs";
-import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot } from "../lib/publication-model.mjs";
-import { githubClient } from "./github.mjs";
+import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot, sameEditorialValue } from "../lib/publication-model.mjs";
+import { pendingEditorialPieces, projectEditorialSelection, releasePages } from "../lib/editorial-selection.mjs";
+import { githubClient, repository } from "./github.mjs";
 import { analyzeSource, downloadSource, prepareAsset, publicSource } from "./import.mjs";
 import { sandboxClient } from "./sandbox.mjs";
 import { digest, openVault } from "./vault.mjs";
@@ -16,6 +17,11 @@ const iso = () => new Date().toISOString();
 const value = value => ({ value });
 const saved = value => ({ value, write: true });
 const pending = publication => ["submitting", "validating", "deploying"].includes(publication?.state);
+
+async function checkVisible(path) {
+  const response = await fetch(path, { method: "HEAD", cache: "no-store", signal: AbortSignal.timeout(6_000) });
+  return response.ok;
+}
 
 async function deployedCatalog() {
   const response = await fetch("/admin/catalog.json", { cache: "no-store", signal: AbortSignal.timeout(15_000) });
@@ -45,12 +51,17 @@ function heading({ draft, publication, staging }) {
 function description(state) {
   return {
     draft: { ...heading(state), snapshot: state.draft.snapshot },
-    issues: publicationIssues(state.draft.snapshot, { allowPartialNonActive: state.staging }),
+    issues: publicationIssues(state.draft.snapshot, { allowPartialNonActive: state.staging, allowTestActivation: state.staging }),
     history: state.history, release: state.publication,
+    pieces: state.staging ? pendingEditorialPieces(state.draft.base, state.draft.snapshot) : [],
+    commit: state.draft.commit,
+    canUndoEdit: state.previousEdit?.version === state.draft.version && !pending(state.publication),
   };
 }
 
 function changeDraft(state, snapshot, action, comment) {
+  if (sameEditorialValue(state.draft.snapshot, snapshot)) return description(state);
+  state.previousEdit = { snapshot: state.draft.snapshot, version: state.draft.version + 1 };
   state.draft.snapshot = snapshot;
   state.draft.version++;
   state.draft.updatedAt = iso();
@@ -59,7 +70,7 @@ function changeDraft(state, snapshot, action, comment) {
 }
 
 function requireEditing(state, version, action) {
-  if (pending(state.publication) && (!state.staging || ["publish", "undo"].includes(action))) {
+  if (pending(state.publication) && (!state.staging || ["publish", "undo", "undo-local"].includes(action))) {
     throw new Error("La copia se está actualizando. Puedes seguir editando; espera a que termine antes de volver a publicarla.");
   }
   if (version !== undefined && version !== state.draft.version) {
@@ -100,6 +111,7 @@ function assignSuggestions(result, snapshot, target, hint) {
     const merged = { ...hint, ...fragment };
     const destination = importDestination(snapshot, target, merged);
     if (!destination) return [merged];
+    if (target.element === "lesson") return [{ ...merged, destination }];
     const context = [destination.lessonId, destination.dayId];
     if (target.level === "day") context.push(merged.suggestedLessonNumber, merged.suggestedDayId, merged.suggestedDate);
     const key = context.join("/");
@@ -179,9 +191,16 @@ function edit(state, { action, data }) {
     }
     snapshot = applyChange(snapshot, action, fields);
   } else if (action === "quarter.update") {
-    const { coverImageAsset: _coverAsset, ...fields } = data;
-    if (data.introduction) {
-      const { imageAssetId, imageAsset: _imageAsset, ...introduction } = data.introduction;
+    const { coverImageAssetId, coverImageAsset: _coverAsset, ...fields } = data;
+    if (coverImageAssetId) {
+      fields.coverImageAsset = Object.hasOwn(state.assets, coverImageAssetId) && state.assets[coverImageAssetId];
+      if (!fields.coverImageAsset) throw new Error("Selecciona de nuevo la portada antes de guardar.");
+    }
+    if (Object.hasOwn(fields, "description") && !data.introduction?.studyReferences) {
+      fields.introduction = { ...data.introduction, studyReferences: referenceLabels(fields.description).slice(0, 150) };
+    }
+    if (fields.introduction) {
+      const { imageAssetId, imageAsset: _imageAsset, ...introduction } = fields.introduction;
       if (imageAssetId) {
         introduction.imageAsset = Object.hasOwn(state.assets, imageAssetId) && state.assets[imageAssetId];
         if (!introduction.imageAsset) throw new Error("Carga otra vez la imagen antes de guardar.");
@@ -198,45 +217,47 @@ function edit(state, { action, data }) {
     snapshot = applyChange(snapshot, action, fields);
   } else {
     const { contentSource: _source, ...fields } = data;
-    snapshot = applyChange(snapshot, action, fields);
+    if (action === "day.update" && typeof fields.contentMarkdown === "string" && !fields.studyReferences) {
+      fields.studyReferences = referenceLabels(fields.contentMarkdown).slice(0, 150);
+    }
+    snapshot = applyChange(snapshot, action, fields, { allowTestActivation: state.staging });
   }
   return changeDraft(state, snapshot, action, [data.quarterId, data.lessonId, data.dayId].filter(Boolean).join(" · "));
 }
 
 function finishPublication(state, deployed) {
   const { draft, publication } = state;
+  const mergeBase = state.publicationSnapshot ?? draft.base;
   try {
-    if (state.staging) {
-      const candidate = state.publicationSnapshot ?? draft.snapshot;
-      draft.snapshot = mergeEditorialSnapshot(candidate, draft.snapshot, deployed.snapshot);
-    } else {
-      const mergeBase = publication.kind === "undo" ? draft.base : publishableSnapshot(draft.snapshot, draft.base);
-      draft.snapshot = mergeEditorialSnapshot(mergeBase, draft.snapshot, deployed.snapshot);
-    }
-    draft.base = deployed.snapshot;
-    draft.commit = deployed.commit;
-    draft.version++;
-    draft.updatedAt = iso();
-  } catch {
-    publication.error = "El sitio se actualizó. Los cambios guardados que coinciden con esa versión se conservaron en tu borrador para revisarlos.";
+    draft.snapshot = mergeEditorialSnapshot(mergeBase, draft.snapshot, deployed.snapshot);
+  } catch (error) {
+    publication.error = "El sitio se actualizó. Conservamos tus cambios locales. Revisa las secciones que cambiaron en ambos.";
+    publication.details = error.details;
   }
+  draft.base = deployed.snapshot;
+  draft.commit = deployed.commit;
+  draft.version++;
   publication.state = "published";
   publication.finishedAt = iso();
   state.publicationSnapshot = null;
 }
 
-async function checkPublication(state, sandbox) {
+async function checkPublication(state, sandbox, readDeployed, createGitHub, checkPage) {
   const publication = state.publication;
   if (!pending(publication)) return value(description(state));
   try {
     if (sandbox) {
       const phase = await sandbox.status(publication.candidate);
-      const deployed = phase.state === "published" ? await deployedCatalog() : null;
+      const deployed = phase.state === "published" ? await readDeployed() : null;
+      if (deployed && !(await Promise.all((publication.pages ?? []).map(checkPage))).every(Boolean)) {
+        Object.assign(publication, { state: "failed", error: "La comprobación no pudo abrir una página publicada en la copia." });
+        return saved(description(state));
+      }
       Object.assign(publication, { error: null }, phase);
       if (deployed) finishPublication(state, deployed);
       return saved(description(state));
     }
-    const github = githubClient(state.connection);
+    const github = createGitHub(state.connection);
     if (publication.state === "submitting") {
       await github.submit(publication);
       publication.state = "validating";
@@ -246,33 +267,41 @@ async function checkPublication(state, sandbox) {
     const phase = await github.check(publication);
     Object.assign(publication, phase, { error: null });
     if (phase.state === "deploying") {
-      const deployed = await deployedCatalog();
-      if (await github.includes(deployed.commit ?? "", publication.candidate)) {
+      const deployed = await readDeployed();
+      if (await github.includes(deployed.commit ?? "", publication.candidate) &&
+          (await Promise.all((publication.pages ?? []).map(checkPage))).every(Boolean)) {
         finishPublication(state, deployed);
         const revision = { id: publication.candidate, before: publication.before, at: publication.finishedAt,
           label: publication.kind === "undo" ? "Reversión editorial" : "Publicación editorial", canUndo: Boolean(publication.before) };
         state.revisions = [revision, ...(state.revisions ?? [])].slice(0, 20);
       }
     }
-    if (phase.state === "validating" && !phase.log && Date.now() - Date.parse(publication.queuedAt) > 15 * 60_000) {
+    const elapsed = Date.now() - Date.parse(publication.queuedAt);
+    if (phase.state === "validating" && !phase.log && elapsed > 15 * 60_000) {
       publication.state = "failed";
       publication.error = "GitHub aún no inició la validación. Reintenta desde el panel.";
     }
+    if (phase.state === "deploying" && pending(publication) && elapsed > 30 * 60_000) {
+      publication.state = "failed";
+      publication.error = "GitHub aplicó los cambios. Este dominio aún no muestra esa versión. Revisa Vercel en Ajustes técnicos.";
+    }
   } catch (error) {
     publication.error = error.message;
-    if (publication.state === "submitting" && [401, 403, 404, 409, 422].includes(error.status)) publication.state = "failed";
+    if ([401, 403, 404, 409, 422].includes(error.status)) publication.state = "failed";
   }
   return saved(description(state));
 }
 
-export async function createBrowserRequest() {
+export async function createBrowserRequest({
+  open = openVault, readDeployed = deployedCatalog, createGitHub = githubClient, checkPage = checkVisible,
+} = {}) {
   const local = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   const isSandbox = document.documentElement.hasAttribute("data-cms-sandbox");
-  const isStaging = document.documentElement.hasAttribute("data-cms-staging");
+  const isStaging = isSandbox || document.documentElement.hasAttribute("data-cms-staging");
   if (isSandbox && !local) throw new Error("La copia de pruebas debe abrirse en la dirección local de este equipo.");
   const sandbox = isSandbox ? sandboxClient() : null;
   const download = sandbox?.download ?? downloadSource;
-  const vault = await openVault();
+  const vault = await open();
   let lastSiteCheck = 0;
 
   async function updateBase(state) {
@@ -280,7 +309,7 @@ export async function createBrowserRequest() {
     lastSiteCheck = Date.now();
     try {
       if (sandbox && (await sandbox.history()).history[0]?.id === state.draft.commit) return false;
-      const { snapshot, commit } = await deployedCatalog();
+      const { snapshot, commit } = await readDeployed();
       const draft = state.draft;
       if (!commit || commit === draft.commit) return false;
       draft.snapshot = mergeEditorialSnapshot(draft.base, draft.snapshot, snapshot);
@@ -304,7 +333,7 @@ export async function createBrowserRequest() {
       }
       const setup = !await vault.exists();
       if (setup && data.password.length < 8) throw new Error("Crea una contraseña de 8 caracteres o más.");
-      const initial = setup ? initialState(await deployedCatalog()) : null;
+      const initial = setup ? initialState(await readDeployed()) : null;
       if (initial) initial.staging = isStaging;
       await vault.unlock(data.password, initial);
       return { user };
@@ -329,14 +358,21 @@ export async function createBrowserRequest() {
       return { url: source.url.href, size: source.bytes.byteLength, contentType: source.contentType };
     }
     if (sandbox && path === "source/scan" && method === "POST") return sandbox.review(data);
-      return vault.transact(async state => {
+    return vault.transact(async state => {
       state.staging = isStaging;
-      if (!Object.hasOwn(state, "publicationSnapshot")) state.publicationSnapshot = null;
+      let migrated = false;
+      if (state.publication?.state === "submitting" && state.publication.intent !== "manual") {
+        state.publication.state = "failed";
+        state.publication.error = "Este envío quedó pendiente en una versión anterior. Revisa las piezas y elige qué publicar.";
+        state.publicationSnapshot = null;
+        migrated = true;
+      }
       if (path === "dashboard" && method === "GET") {
         const { base } = state.draft;
         const quarters = listQuarters(base);
-        const sandboxState = sandbox ? await sandbox.history() : null;
+        const sandboxState = sandbox ? await sandbox.history().catch(() => null) : null;
         return value({ user, capabilities: { ...capabilities, sandbox: isSandbox, staging: isStaging }, connected: isSandbox || !local && Boolean(state.connection),
+          connection: { repository, branch: "main", verifiedAt: state.connectionVerifiedAt, head: state.connectionHead },
           revisions: sandboxState?.history ?? state.revisions ?? [], drafts: [heading(state)],
           live: { today: chileDate(), ...(sandboxState?.live ?? { quarters, activeQuarterId: quarters.find(quarter => quarter.active)?.id,
             schedule: base.registry.scheduledActivation }) } });
@@ -345,17 +381,36 @@ export async function createBrowserRequest() {
         if (local) throw new Error("Para ensayar la publicación local, abre la copia de pruebas del sitio.");
         const token = String(data.token ?? "").trim();
         if (!/^github_pat_[A-Za-z0-9_]{30,240}$/.test(token)) throw new Error("Pega el acceso de tipo fine-grained que te entregó GitHub.");
-        await githubClient(token).validate();
+        const result = await createGitHub(token).validate();
         state.connection = token;
+        state.connectionVerifiedAt = iso();
+        state.connectionHead = result.main;
         return saved({ connected: true });
+      }
+      if (path === "publication/disconnect" && method === "POST") {
+        if (pending(state.publication)) throw new Error("Espera a que termine el envío para desconectar GitHub.");
+        state.connection = "";
+        delete state.connectionVerifiedAt;
+        delete state.connectionHead;
+        return saved({ connected: false });
       }
       const [, id, action, jobId, operation, index] = path.split("/");
       if (!path.startsWith("drafts/") || id !== working) throw new Error("El panel no reconoce esta operación.");
       if (!action && method === "GET") {
         const updated = await updateBase(state);
-        return (updated ? saved : value)(description(state));
+        return (updated || migrated ? saved : value)(description(state));
       }
-      if (action === "check" && method === "POST") return checkPublication(state, sandbox);
+      if (action === "check" && method === "POST") {
+        if (migrated) return saved(description(state));
+        return checkPublication(state, sandbox, readDeployed, createGitHub, checkPage);
+      }
+      if (action === "preview-image" && method === "GET") {
+        const asset = resourceAssetUrls(state.draft.snapshot).find(item => item.sha256 === jobId && item.url.startsWith("/images/editorial/"));
+        if (!asset) throw new Error("La imagen no pertenece al contenido en edición.");
+        const bytes = await vault.getAsset(asset.sha256);
+        const ext = asset.url.split(".").at(-1).toLowerCase();
+        return value(new Blob([bytes], { type: "image/" + (["jpg", "jpeg"].includes(ext) ? "jpeg" : ext) }));
+      }
       if (action === "import" && method === "GET") {
         if (!jobId) return value({ jobs: state.jobs });
         const job = getJob(state, jobId);
@@ -367,35 +422,48 @@ export async function createBrowserRequest() {
         return value({ job });
       }
       requireEditing(state, data?.version, action);
-      if (action === "publish" && method === "POST") {
-        if (sandbox) {
-          state.publication = await sandbox.publish(state.draft, vault.getAsset);
-          state.publicationSnapshot = structuredClone(state.draft.snapshot);
-          return saved(description(state));
+      if (action === "undo-local" && method === "POST") {
+        if (!state.previousEdit || state.previousEdit.version !== state.draft.version || pending(state.publication)) {
+          throw new Error("La edición que quieres recuperar ya no está disponible.");
         }
-        if (local) throw new Error("Para publicar en local, abre la copia de pruebas del sitio.");
-        if (!state.connection) throw new Error("Conecta GitHub por primera vez para publicar.");
-        const publication = await githubClient(state.connection).prepare({
-          base: state.draft.base, snapshot: state.draft.snapshot, readAsset: vault.getAsset, includeDrafts: state.staging,
-        });
-        state.publicationSnapshot = publication.snapshot;
-        delete publication.snapshot;
-        state.publication = { ...publication, before: publication.main, state: "submitting" };
+        const previous = state.previousEdit.snapshot;
+        return saved(changeDraft(state, previous, "draft.restored", "Revisión anterior del borrador"));
+      }
+      if (action === "publish" && method === "POST") {
+        const { base, snapshot } = state.draft;
+        const selected = state.staging ? projectEditorialSelection(base, snapshot, data?.pieces) : publishableSnapshot(snapshot, base);
+        const issues = publicationIssues(selected, { allowPartialNonActive: state.staging, allowTestActivation: state.staging });
+        if (issues.length) throw Object.assign(new Error("Revisa las piezas seleccionadas."), { details: issues.slice(0, 12) });
+        if (sandbox) {
+          state.publication = await sandbox.publish({ ...state.draft, snapshot: selected }, vault.getAsset, { partial: true });
+        } else {
+          if (local) throw new Error("Para ensayar la publicación local, abre la copia de pruebas del sitio.");
+          if (!state.connection) throw new Error("Conecta GitHub desde Ajustes técnicos.");
+          const { snapshot: _sent, ...publication } = await createGitHub(state.connection).prepare({
+            base, snapshot: selected, readAsset: vault.getAsset, includeDrafts: state.staging,
+          });
+          state.publication = { ...publication, before: publication.main, state: "submitting" };
+        }
+        if (state.staging) {
+          const pieces = pendingEditorialPieces(base, snapshot).filter(item => data.pieces.includes(item.id));
+          state.publication.pages = releasePages(selected, pieces);
+        }
+        state.publication.intent = "manual";
+        state.publicationSnapshot = selected;
         return saved(description(state));
       }
       if (action === "undo" && method === "POST") {
         if (sandbox) {
           state.publication = { ...await sandbox.undo(data.id), kind: "undo" };
-          state.publicationSnapshot = structuredClone(state.draft.snapshot);
+          state.publicationSnapshot = state.draft.base;
         }
         else {
           if (local || !state.connection) throw new Error("Conecta GitHub para revertir una publicación.");
           const revision = state.revisions?.find(item => item.id === data.id && item.canUndo);
           if (!revision) throw new Error("Elige una actualización que figure en el historial.");
-          const publication = await githubClient(state.connection).undo(revision, { includeDrafts: state.staging });
-          state.publicationSnapshot = publication.snapshot;
-          delete publication.snapshot;
-          state.publication = { ...publication, before: publication.main, kind: "undo", state: "submitting" };
+          const { snapshot: _sent, ...publication } = await createGitHub(state.connection).undo(revision, { includeDrafts: state.staging });
+          state.publicationSnapshot = state.draft.base;
+          state.publication = { ...publication, before: publication.main, kind: "undo", state: "submitting", intent: "manual" };
         }
         return saved(description(state));
       }

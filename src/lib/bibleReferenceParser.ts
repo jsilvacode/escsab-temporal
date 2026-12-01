@@ -203,7 +203,7 @@ function addContinuationMatches(
   matches: BibleReferenceMatch[],
 ): void {
   let cursor = base.index + base.length;
-  let currentBook = base.reference.book;
+  let current = base.reference;
 
   while (cursor < text.length) {
     const remainder = text.slice(cursor);
@@ -218,12 +218,21 @@ function addContinuationMatches(
 
     const numericMatch = numericRemainder.match(NUMERIC_REFERENCE_REGEX);
     if (!numericMatch) break;
-    const reference = referenceFromNumericMatch(currentBook, numericMatch);
+    // After a comma, "Dan. 7:13, 22" continues with verse 22 of chapter 7.
+    const sameChapter = prefix[0].includes(",") && current.verseStart > 0 && !numericMatch[2];
+    const continuation = sameChapter ? /^(\d{1,3})(?:\s*[-–]\s*(\d{1,3}))?/.exec(numericRemainder) : null;
+    const chapter = current.crossChapter?.chapter ?? current.chapter;
+    const reference = continuation
+      ? makeReference(current.book, {
+          chapter: String(chapter), verseStart: continuation[1], rangeEnd: continuation[2],
+        }, `${current.book} ${chapter}:${continuation[0]}`)
+      : referenceFromNumericMatch(current.book, numericMatch);
     if (!reference) break;
 
-    matches.push({ index: numericStart, length: numericMatch[0].length, reference });
-    cursor = numericStart + numericMatch[0].length;
-    currentBook = reference.book;
+    const length = (continuation ?? numericMatch)[0].length;
+    matches.push({ index: numericStart, length, reference });
+    cursor = numericStart + length;
+    current = reference;
   }
 }
 

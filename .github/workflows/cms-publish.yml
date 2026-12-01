@@ -52,6 +52,8 @@ jobs:
           node cms/verify-publication.mjs "$CMS_BASE_SHA" "$CMS_CANDIDATE" --manifests
 
       - name: Construir y comprobar las páginas
+        env:
+          INCLUDE_DRAFT_QUARTERS: ${{ github.repository == 'jsilvacode/escsab-temporal' && '1' || '0' }}
         run: |
           npm run build
           npm run resources:site-audit

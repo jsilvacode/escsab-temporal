@@ -112,11 +112,11 @@ export function importView(ctx) {
         });
         Object.assign(ctx.selection, {
           year: selection.year, quarterId: selection.quarterId,
+          section: selection.element === "lesson" ? "lecciones" : "introduccion",
           ...(selection.element === "lesson" ? { lessonId: selection.lessonId, dayId: "sabado" } : {}),
         });
         ctx.selection.jobId = null;
         await ctx.refreshDraft(false);
-        ctx.publishSaved();
         const lesson = ctx.draft.snapshot.quarters[selection.quarterId]?.lessons.find(item => item.id === selection.lessonId);
         ctx.navigate("lecciones", {
           message: selection.element === "lesson"
@@ -131,7 +131,13 @@ export function importView(ctx) {
       messages.replaceChildren(feedback(automatic.reason + " El resultado quedó disponible en el historial para revisarlo.", "warn"));
     }) : null,
     history);
-  queueMicrotask(loadJobs);
+  queueMicrotask(async () => {
+    if (ctx.selection.jobId) {
+      history.open = true;
+      await setJob(ctx.selection.jobId);
+    }
+    await loadJobs();
+  });
   return ctx.page("Importar contenido", "Elige Introducción o Lección completa. Si reconoce la estructura, el CMS guarda el contenido y abre el destino automáticamente.", content);
 }
 
@@ -288,7 +294,6 @@ function importDetail(ctx, job) {
         if (assignment.dayId) ctx.selection.dayId = assignment.dayId;
       }
       await ctx.refreshDraft();
-      ctx.publishSaved();
       ctx.notify(assignments.length === 1
       ? assignments[0].contentType === "quarter-introduction" ? "Introducción del trimestre guardada." : "Fragmento guardado en la lección."
         : assignments.length + " fragmentos guardados en el borrador.");
@@ -609,45 +614,102 @@ function browserPublication(ctx) {
   const release = ctx.release;
   const local = ctx.capabilities.sandbox;
   const testSite = local || ctx.capabilities.staging;
-  const publish = testSite ? "Publicar en la copia ahora" : "Publicar";
+  const pending = ["submitting", "validating", "deploying"].includes(release?.state);
   const messages = {
-    submitting: "Enviando los cambios a GitHub…",
-    validating: local ? "Construyendo y comprobando el sitio de prueba…" : "GitHub está comprobando los cambios.",
-    deploying: "Validación lista. Vercel está actualizando el sitio.",
-    published: local ? "La copia está actualizada." : "Los cambios ya están publicados.",
-    failed: "La publicación se detuvo. Tus cambios siguen guardados. Puedes volver a intentarlo.",
+    submitting: "Enviando las piezas seleccionadas a GitHub…",
+    validating: local ? "Construyendo y comprobando la copia local…" : "GitHub está comprobando la actualización.",
+    deploying: "Validación lista. Esperando el despliegue de Vercel.",
+    published: "Las piezas seleccionadas ya se pueden ver en el sitio.",
+    failed: "La actualización se detuvo. Tus cambios siguen guardados.",
   };
-  const connection = bindForm(el("form", { class: "stack-compact", autocomplete: "off" },
-    el("p", {}, ctx.capabilities.staging
-      ? "Conecta GitHub una vez en este navegador. En la copia de pruebas, cada guardado se publica automáticamente."
-      : "Conecta el repositorio una vez en este navegador. Después podrás publicar con el botón del panel."),
-    field("Acceso de GitHub", input("token", "", { type: "password", required: true, autocomplete: "off", spellcheck: "false" })),
-    el("div", { class: "row" }, button("Conectar GitHub", { type: "submit" }),
-      actionLink("Crear acceso en GitHub", "https://github.com/settings/personal-access-tokens/new", "secondary", { target: "_blank", rel: "noopener noreferrer" })),
-    el("p", { class: "muted small" }, "Selecciona solo jsilvacode/escsab-temporal y concede Contents · Read and write. Para un repositorio privado, concede también Actions · Read.")),
+  const releaseUrl = release?.pages?.[0] ?? "/";
+  const pieces = ctx.pieces;
+  const choices = new Map();
+  const review = el("ul", { class: "publication-pieces" });
+  const action = messageButton(testSite ? "Publicar selección en pruebas" : "Publicar", async () => {
+    const ids = [...choices].filter(([, control]) => control.checked && !control.disabled).map(([id]) => id);
+    if (testSite && !ids.length) return;
+    const selection = pieces.filter(piece => ids.includes(piece.id));
+    const activation = ids.includes("vigencia");
+    const summary = selection.map(piece => piece.label).join(" · ");
+    if (testSite && !await confirmDialog("Publicar selección en pruebas",
+      activation ? summary + ". Esta selección incluye el cambio de vigencia." : summary + ".", "Publicar")) return;
+    await ctx.publish(ids);
+  }, { appearance: "", "data-cms-publish": "", disabled: pending || testSite, lead: "import" });
+  const updateChoices = () => {
+    for (const piece of pieces.filter(item => item.parent)) {
+      const child = choices.get(piece.id);
+      child.disabled = choices.get(piece.parent)?.checked === true;
+      if (child.disabled) child.checked = false;
+    }
+    const count = [...choices.values()].filter(control => control.checked).length;
+    action.disabled = pending || !count;
+  };
+  const group = id => pieces.filter(piece => piece.parent === id);
+  for (const piece of pieces.filter(item => !item.parent)) {
+    const makeChoice = item => {
+      const node = checkbox("piece", item.label, false, { value: item.id });
+      const input = node.querySelector("input");
+      choices.set(item.id, input);
+      input.addEventListener("change", updateChoices);
+      return node;
+    };
+    const days = group(piece.id);
+    review.append(el("li", { class: "publication-piece" },
+      piece.quarterTitle ? el("small", { class: "muted" }, piece.quarterTitle) : null,
+      makeChoice(piece),
+      days.length ? el("details", {}, el("summary", {}, "Elegir días por separado"), days.map(makeChoice)) : null));
+  }
+  const body = el("div", { class: "stack" },
+    release ? card("Última actualización", el("div", { class: "stack" },
+      feedback(messages[release.state] ?? "Estado actualizado.", release.state === "published" ? "success" : "info"),
+      release.error ? feedback(release.error, "warn", release.details) : null,
+      release.state === "published" ? actionLink("Abrir lo publicado", releaseUrl, "secondary", { target: "_blank", rel: "noopener" }) : null,
+      release.state === "failed" && release.log ? actionLink("Ver detalle de GitHub", release.log, "secondary", { target: "_blank", rel: "noopener noreferrer" }) : null)) : null,
+    card("Piezas pendientes", el("div", { class: "stack" },
+      testSite ? pieces.length
+        ? el("p", {}, "Marca las piezas que ya revisaste. Las demás quedan en tu borrador.")
+        : empty("Cuando guardes una edición, aparecerá aquí para que la puedas publicar.") : null,
+      testSite && pieces.length ? review : null,
+      !ctx.connected
+        ? el("div", { class: "row" }, el("p", { class: "muted" }, "Para publicar, conecta GitHub desde Ajustes técnicos."),
+          actionLink("Ir a Ajustes técnicos", "#ajustes"))
+        : ctx.canEdit && (!testSite || pieces.length) ? action : null)),
+    publicationHistory(ctx));
+  return ctx.page("Publicaciones", "", body);
+}
+
+export function settingsView(ctx) {
+  const pending = ["submitting", "validating", "deploying"].includes(ctx.release?.state);
+  const settings = ctx.connection ?? {};
+  if (ctx.capabilities.sandbox) {
+    return ctx.page("Ajustes técnicos", "", card("Copia local", el("p", {}, "Los envíos de prueba de este panel se aplican en este equipo.")));
+  }
+  const connection = bindForm(el("form", { class: "stack-compact", autocomplete: "off", "data-skip-dirty": "" },
+    field("Acceso de GitHub", input("token", "", { type: "password", required: true, autocomplete: "off", spellcheck: "false" }),
+      { help: "Usa un acceso específico para el repositorio arriba, con permiso de lectura y escritura de contenido." }),
+    el("div", { class: "row" }, button(ctx.connected ? "Verificar y reemplazar acceso" : "Conectar GitHub", { type: "submit", disabled: pending }),
+      actionLink("Crear acceso en GitHub", "https://github.com/settings/personal-access-tokens/new", "secondary", { target: "_blank", rel: "noopener noreferrer" }))),
   async data => {
     await ctx.request("publication/connect", { method: "POST", data: { token: data.get("token") } });
     await ctx.refresh();
-    ctx.notify("GitHub conectado. Ya puedes publicar.");
+    ctx.notify("Se comprobó el permiso de escritura en GitHub.");
   });
-  const body = el("div", { class: "stack" },
-    card("Estado", el("div", { class: "stack" },
-      release ? feedback(messages[release.state] ?? "Estado de publicación actualizado.",
-        release.state === "published" ? "success" : release.state === "failed" ? "warn" : "info")
-        : el("p", {}, testSite && ctx.connected
-          ? "En el sitio temporal, cada guardado se publica automáticamente. Aquí puedes iniciar una actualización manual."
-          : testSite ? "Conecta GitHub una vez. Después de cada guardado, la copia temporal se actualizará sola."
-            : "Pulsa «" + publish + "» cuando termines de guardar tus cambios."),
-      release?.error ? feedback(release.error, "warn") : null,
-      ctx.issues.length ? feedback("Revisa estos puntos antes de publicar.", "warn", ctx.issues.slice(0, 12)) : null,
-      el("div", { class: "row" },
-        ctx.connected && ctx.canEdit && !ctx.issues.length ? messageButton(publish, ctx.publish, { appearance: "", "data-cms-publish": "" }) : null,
-        testSite || release?.state === "published" ? actionLink(testSite ? "Ver sitio de prueba" : "Ver sitio publicado", "/", "secondary", { target: "_blank", rel: "noopener" }) : null,
-        release?.state === "failed" && release.log ? actionLink("Ver la validación", release.log, "secondary", { target: "_blank", rel: "noopener noreferrer" }) : null))),
-    publicationHistory(ctx),
-    local ? null : ctx.connected ? el("details", { class: "card disclosure" }, el("summary", {}, "Cambiar el acceso de GitHub"), connection)
-      : card("Configurar publicación", connection));
-  return ctx.page("Publicación", "", body);
+  const disconnect = ctx.connected ? messageButton("Quitar acceso de este navegador", async () => {
+    await ctx.request("publication/disconnect", { method: "POST", data: {} });
+    await ctx.refresh();
+    ctx.notify("Acceso quitado de este navegador. Tu borrador sigue disponible.");
+  }, { disabled: pending }) : null;
+  return ctx.page("Ajustes técnicos", "", el("div", { class: "stack" },
+    card("Destino de publicación", el("dl", { class: "settings-list" },
+      el("dt", {}, "Repositorio"), el("dd", {}, settings.repository ?? "jsilvacode/escsab-temporal"),
+      el("dt", {}, "Rama"), el("dd", {}, settings.branch ?? "main"),
+      el("dt", {}, "Dirección de pruebas"), el("dd", {}, location.origin),
+      el("dt", {}, "Versión de este sitio"), el("dd", {}, ctx.commit?.slice(0, 12) || "Pendiente de confirmar"))),
+    card("Conexión a GitHub", el("div", { class: "stack" },
+      el("p", {}, settings.verifiedAt ? "Escritura comprobada · " + formattedDate(settings.verifiedAt)
+        : ctx.connected ? "Acceso guardado. Puedes comprobar un nuevo acceso desde aquí." : "Sin conectar"),
+      connection, disconnect))));
 }
 
 function publicationHistory(ctx) {

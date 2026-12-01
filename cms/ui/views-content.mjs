@@ -2,6 +2,8 @@ import {
   actionLink, area, bindForm, button, card, el, empty, field, input,
   readingPreview, referencesList, select, setFeedback, status, table, confirmDialog,
 } from "./dom.mjs";
+import { showEditorialPreview } from "./editorial-preview.mjs";
+import { openContextImport } from "./context-import.mjs";
 
 export function catalogQuarters(ctx) {
   const registry = ctx.draft.snapshot.registry;
@@ -77,7 +79,7 @@ export function watchCatalog(ctx, target, resetExtra = () => ({})) {
   let current = target.selection();
   target.node.addEventListener("change", async event => {
     const next = target.selection();
-    if (document.querySelector("form[data-cms-dirty='true']") &&
+    if (!await ctx.saveEditing() || document.querySelector("form[data-cms-dirty='true']") &&
       !await confirmDialog("Cambiar selección", "Hay datos sin guardar en el formulario abierto.", "Continuar")) {
       target.reset(current);
       event.target.focus();
@@ -150,28 +152,6 @@ function quarterForm(ctx, year, occupied, quarters) {
 }
 
 function quarterDetails(ctx, quarter, entry) {
-  const { introduction: intro = {} } = quarter;
-  const disabled = !ctx.canEdit;
-  const details = el("div", { class: "form-grid" },
-    field("Título", input("title", quarter.title, { disabled, required: true, maxlength: 160 })),
-    field("Subtítulo", input("subtitle", quarter.subtitle, { disabled })),
-    field("Rango visible", input("dateRange", quarter.dateRange, { disabled })),
-    field("Portada", input("coverImage", quarter.coverImage, { disabled, placeholder: "/images/portada.jpg" })),
-    field("Descripción", area("description", quarter.description, { disabled, rows: "3" }), { wide: true }),
-    field("Autor de la introducción", input("author", intro.author, { disabled })),
-    field("Subtítulo de la introducción", input("introSubtitle", intro.subtitle, { disabled })),
-    field("Video de introducción", input("videoUrl", intro.videoUrl, { disabled })),
-    field("Pie del video", input("videoCaption", intro.videoCaption, { disabled })));
-  const form = el("form", { class: "stack-compact" }, details);
-  if (ctx.canEdit) {
-    form.append(button("Guardar trimestre", { type: "submit" }));
-    bindForm(form, data => ctx.change("quarter.update", {
-      quarterId: quarter.id, title: data.get("title"), subtitle: data.get("subtitle"),
-      description: data.get("description"), dateRange: data.get("dateRange"), coverImage: data.get("coverImage"),
-      introduction: { author: data.get("author"), subtitle: data.get("introSubtitle"),
-        videoUrl: data.get("videoUrl"), videoCaption: data.get("videoCaption") },
-    }, "Trimestre guardado."));
-  }
   const isActive = entry.catalog === ctx.draft.snapshot.registry.activeCatalog;
   const states = [["draft", "En preparación"], ["published", "Publicado"], ["archived", "Archivado"]];
   const legalStates = isActive ? states.slice(1, 2) : entry.status === "draft" ? states : states.slice(1);
@@ -183,11 +163,10 @@ function quarterDetails(ctx, quarter, entry) {
   }, "Visibilidad guardada. Los cambios se aplicarán al publicar."));
   return card(quarterLabel(quarter), el("div", { class: "stack" }, statusForm,
     ctx.capabilities.staging && entry.status === "draft"
-      ? el("p", { class: "notice info small" }, "Este trimestre parcial se muestra solo en la copia de pruebas. No hace falta publicarlo ni activarlo para revisarlo.") : null,
-    el("details", { class: "disclosure" }, el("summary", {}, "Editar información del trimestre"), form)), {
+      ? el("p", { class: "notice info small" }, "Puedes revisar el borrador desde Mi trimestre y publicar sus piezas por separado en pruebas.") : null), {
     caption: String(quarter.lessons?.length ?? 0) + " lecciones",
-    action: button("Gestionar lecciones", { appearance: "small secondary", onClick: () => {
-      Object.assign(ctx.selection, { year: quarter.year, quarterId: quarter.id });
+    action: button("Abrir Mi trimestre", { appearance: "small secondary", onClick: () => {
+      Object.assign(ctx.selection, { year: quarter.year, quarterId: quarter.id, section: "portada" });
       ctx.navigate("lecciones");
     } }),
   });
@@ -201,7 +180,7 @@ function activationForm(ctx, { quarter, entry }) {
   const ownSchedule = schedule?.quarterId === quarter.id;
   const scheduledQuarter = schedule && ctx.draft.snapshot.quarters[schedule.quarterId];
   const scheduledOnSite = ctx.live.schedule?.date === schedule?.date && ctx.live.schedule?.quarterId === schedule?.quarterId;
-  const scheduleForm = ctx.canEdit && !active && entry.status === "published" ? bindForm(el("form", { class: "stack-compact" },
+  const scheduleForm = ctx.canEdit && !active && (entry.status === "published" || ctx.capabilities.staging && entry.status === "draft") ? bindForm(el("form", { class: "stack-compact" },
     field("Fecha de activación", input("activationDate", ownSchedule ? schedule.date : "", {
       type: "date", required: true, min: ctx.live.today,
     }), { help: "Fecha de Chile. Publica la programación para que se aplique." }),
@@ -209,7 +188,7 @@ function activationForm(ctx, { quarter, entry }) {
   async data => {
     if (scheduledQuarter && !ownSchedule && !await confirmDialog("Reemplazar programación",
       "Se reemplazará la fecha de activación de «" + scheduledQuarter.title + "».", "Reemplazar")) return;
-    return ctx.change("quarter.schedule", { quarterId: quarter.id, date: data.get("activationDate") }, "Programación guardada. Pulsa Publicar para confirmarla.");
+    return ctx.change("quarter.schedule", { quarterId: quarter.id, date: data.get("activationDate") }, "Programación guardada. Revisa la pieza «Vigencia del trimestre» en Publicaciones.");
   }) : null;
   const action = (label, message, operation, body) => button(label, {
     appearance: "secondary", onClick: async event => {
@@ -244,29 +223,117 @@ function dayText(day) {
   }).filter(Boolean).join("\n\n");
 }
 
+const workspaceTabs = [["portada", "Portada del trimestre"], ["introduccion", "Introducción"], ["lecciones", "Lecciones"]];
+const privateEditing = ctx => ctx.capabilities.browser && (ctx.capabilities.staging || ctx.capabilities.sandbox);
+
+function previewControl(ctx, target) {
+  return privateEditing(ctx) ? button("Ver vista previa", {
+    lead: "eye", onClick: async event => {
+      const control = event.currentTarget;
+      control.disabled = true;
+      try { await showEditorialPreview(ctx, target); }
+      catch (error) { ctx.notify(error.message, "warn"); }
+      finally { control.disabled = false; }
+    },
+  }) : null;
+}
+
+function importControl(ctx, quarter, lesson) {
+  return ctx.canEdit && button("Importar contenido", { appearance: "secondary", lead: "import", onClick: () => {
+    if (privateEditing(ctx)) return openContextImport(ctx, quarter, lesson);
+    Object.assign(ctx.selection, { quarterId: quarter.id, lessonId: lesson?.id, importLevel: lesson ? "week" : "introduction" });
+    ctx.navigate("importar");
+  } });
+}
+
 export function lessonView(ctx) {
-  const target = catalogTarget(ctx, { lessons: true, days: true });
+  const section = ctx.selection.section ?? "lecciones";
+  const target = catalogTarget(ctx, { lessons: section === "lecciones" });
   const quarter = ctx.draft.snapshot.quarters[target.quarter.value];
   const lesson = quarter?.lessons?.find(item => item.id === target.lesson.value);
   const activeDay = lesson?.days.find(day => day.id === target.day.value);
   watchCatalog(ctx, target);
-  const importAction = ctx.canEdit && lesson ? button("Importar contenido", { appearance: "secondary", onClick: () => {
-    Object.assign(ctx.selection, target.selection(), { importLevel: "week" });
-    ctx.navigate("importar");
-  } }) : null;
-  const sections = el("div", { class: "stack" }, card("Elegir contenido", target.node),
-    quarter ? quarterIntroduction(ctx, quarter) : null,
-    lesson ? lessonDetails(ctx, quarter, lesson) : empty("Selecciona un año con trimestres o crea uno desde Años y trimestres."),
-    activeDay ? editDay(ctx, quarter, lesson, activeDay) : null);
-  return ctx.page("Lecciones y días", "", sections, importAction);
+  if (!quarter) return ctx.page("Mi trimestre", "", el("div", { class: "stack" }, target.node,
+    empty("Todavía no hay un trimestre en este año."), actionLink("Ir a Años y trimestres", "#calendario")));
+  const choose = async (fields, focus) => {
+    if (!await ctx.saveEditing()) return;
+    if (document.querySelector("form[data-cms-dirty='true']") && !await confirmDialog(
+      "Cambiar selección", "Hay datos sin guardar en el formulario abierto.", "Continuar sin guardar")) return;
+    Object.assign(ctx.selection, target.selection(), fields);
+    ctx.render();
+    document.querySelector(focus)?.focus();
+  };
+  const tabs = el("nav", { class: "editorial-tabs", "aria-label": "Contenido del trimestre" },
+    workspaceTabs.map(([id, label]) => button(label, { appearance: "editorial-tab",
+      "data-section": id, "aria-current": id === section ? "page" : null,
+      onClick: () => choose({ section: id }, '[data-section="' + id + '"]'),
+    })));
+  const reading = section === "lecciones" && lesson && activeDay;
+  const title = section === "portada" ? quarter.title : section === "introduccion"
+    ? quarter.introduction?.subtitle || "Introducción del trimestre" : lesson?.title || "Lecciones";
+  const picture = section === "portada" ? quarter : section === "introduccion" ? quarter.introduction : lesson;
+  const saved = ctx.draft.updatedAt ? new Intl.DateTimeFormat("es-CL", { hour: "2-digit", minute: "2-digit" })
+    .format(new Date(ctx.draft.updatedAt)) : null;
+  const cover = illustration(ctx, picture?.image ?? picture?.coverImage, picture?.imageAsset ?? picture?.coverImageAsset, title);
+  const pieceId = quarter.id + "/" + (section === "portada" ? "portada" : section === "introduccion" ? "intro" : lesson?.id);
+  const isPending = (ctx.pieces ?? []).some(item => item.id === pieceId);
+  const inSite = (ctx.live.quarters ?? []).some(item => item.id === quarter.id);
+  const statusLabel = inSite ? "Sin cambios pendientes" : "En preparación";
+  const heading = el("header", { class: "editorial-title" },
+    el("div", { class: "stack-compact" },
+      el("span", { class: "eyebrow" }, reading ? "Lección " + lesson.number : workspaceTabs.find(([id]) => id === section)?.[1]),
+      el("h1", {}, title),
+      privateEditing(ctx) ? el("div", { class: "row" },
+        el("span", { class: "saved-indicator", "data-draft-saved": "", "aria-live": "polite" }, "✓ Guardado en este navegador" + (saved ? " · " + saved : "")),
+        el("span", { class: "status", "data-piece-id": pieceId, "data-piece-state": statusLabel }, isPending ? "Cambios privados" : statusLabel)) : null),
+    cover);
+  const controls = el("div", { class: "row editorial-actions" },
+    previewControl(ctx, { quarterId: quarter.id, section, ...(reading && { lessonId: lesson.id, dayId: activeDay.id }) }),
+    privateEditing(ctx) ? actionLink("Revisar para publicar", "#publicacion", "secondary") : null);
+  const dayButtons = reading ? el("nav", { class: "editorial-days", "aria-label": "Días de la lección" },
+    lesson.days.map(day => button(day.dayName, { appearance: "editorial-day", "data-day": day.id,
+      "aria-current": day.id === activeDay.id ? "page" : null,
+      onClick: () => choose({ dayId: day.id }, '[data-day="' + day.id + '"]'),
+    }))) : null;
+  const count = lesson?.days.filter(day => day.contentMarkdown?.trim() || day.contentBlocks?.length).length;
+  return el("section", { class: "stack editorial-workspace", "aria-label": "Mi trimestre" }, target.node, tabs, heading,
+    section === "portada" ? quarterCover(ctx, quarter) : section === "introduccion"
+      ? el("div", { class: "stack" }, el("div", { class: "row" }, importControl(ctx, quarter)), quarterIntroduction(ctx, quarter))
+      : reading ? el("div", { class: "stack" },
+        el("div", { class: "row row-between" }, el("h2", {}, "Contenido de la lección"),
+          el("div", { class: "row" }, importControl(ctx, quarter, lesson), el("span", { class: "muted small" }, count + " de " + lesson.days.length + " días con lectura"))),
+        dayButtons, editDay(ctx, quarter, lesson, activeDay), lessonDetails(ctx, quarter, lesson))
+        : empty("Este trimestre todavía no tiene lecciones."),
+    controls);
 }
 
-function imageUploadField(name, label, currentUrl, editable = true) {
+function illustration(ctx, url, asset, title) {
+  if (!url) return null;
+  const image = el("img", { class: "editorial-cover", src: url, alt: title, loading: "lazy" });
+  if (asset && privateEditing(ctx)) void hydrateImage(ctx, image, asset);
+  return image;
+}
+
+async function hydrateImage(ctx, img, asset) {
+  try {
+    const blob = await ctx.draftRequest("preview-image/" + asset.sha256);
+    if (!img.isConnected) return;
+    const url = URL.createObjectURL(blob);
+    img.addEventListener("load", () => URL.revokeObjectURL(url), { once: true });
+    img.addEventListener("error", () => URL.revokeObjectURL(url), { once: true });
+    img.src = url;
+  } catch {
+    // For images downloaded with the site, keep the public path.
+  }
+}
+
+function imageUploadField(ctx, name, label, currentUrl, currentAsset, editable = true) {
   const picker = input(name, "", {
     type: "file", accept: ".png,.jpg,.jpeg,.gif,.webp", hidden: true, disabled: !editable, "aria-label": label,
   });
   const image = el("img", { class: "image-upload-preview", alt: "Vista previa de " + label, hidden: !currentUrl });
   if (currentUrl) image.src = currentUrl;
+  if (currentAsset && privateEditing(ctx)) void hydrateImage(ctx, image, currentAsset);
   const preview = el("div", { class: "image-upload-preview-frame", hidden: !currentUrl }, image);
   const filename = el("span", { class: "small muted", "aria-live": "polite" },
     currentUrl ? "Imagen actual" : "Sin imagen asignada.");
@@ -306,8 +373,15 @@ function imageUploadField(name, label, currentUrl, editable = true) {
   return {
     node: el("div", { class: "field image-upload-field" },
       el("span", {}, label), preview, el("div", { class: "row" }, control, filename), picker, help),
-    file: () => selected,
-    dispose: () => { if (previewUrl) URL.revokeObjectURL(previewUrl); },
+    saved(file, asset) {
+      if (!file || selected !== file) return;
+      currentUrl = asset?.url;
+      selected = null;
+      picker.value = "";
+      if (asset && privateEditing(ctx)) void hydrateImage(ctx, image, asset).then(() => {
+        if (previewUrl && !selected) URL.revokeObjectURL(previewUrl);
+      });
+    },
   };
 }
 
@@ -319,65 +393,91 @@ async function uploadImage(ctx, file) {
   return response.asset.id;
 }
 
+function editorField(label, control, editable) {
+  const insert = (prefix, suffix = "") => {
+    const start = control.selectionStart;
+    const end = control.selectionEnd;
+    const selected = control.value.slice(start, end) || "Texto";
+    control.focus();
+    control.setRangeText(prefix + selected + suffix, start, end, "end");
+    control.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  const toolbar = el("div", { class: "editor-toolbar", role: "group", "aria-label": "Formato de " + label.toLowerCase() },
+    [["Negrita", "**", "**"], ["Cursiva", "*", "*"], ["Subtítulo", "\n### "], ["Lista", "\n- "], ["Cita", "\n> "]]
+      .map(([label, before, after]) => button(label, { appearance: "secondary small", onClick: () => insert(before, after) })));
+  return el("div", { class: "stack-compact editor-text-field" }, editable ? toolbar : null, field(label, control));
+}
+
+function quarterCover(ctx, quarter) {
+  const editable = ctx.canEdit;
+  const image = imageUploadField(ctx, "coverFile", "Adjuntar portada del trimestre", quarter.coverImage, quarter.coverImageAsset, editable);
+  const form = el("form", { class: "stack-compact" },
+    el("div", { class: "form-grid" },
+      field("Título del trimestre", input("title", quarter.title, { required: true, disabled: !editable })),
+      field("Período visible", input("dateRange", quarter.dateRange, { required: true, disabled: !editable })),
+      field("Subtítulo", input("subtitle", quarter.subtitle ?? "", { disabled: !editable }), { wide: true })),
+    image.node, editable ? button("Guardar portada", { type: "submit", appearance: "secondary" }) : null);
+  if (editable) bindForm(form, async (data, _, _event, { background }) => {
+    const file = data.get("coverFile");
+    const coverImageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
+    const result = await ctx.change("quarter.update", {
+      quarterId: quarter.id, title: data.get("title"), dateRange: data.get("dateRange"), subtitle: data.get("subtitle"),
+      ...(coverImageAssetId && { coverImageAssetId }),
+    }, "Portada guardada.", { background });
+    image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.coverImageAsset);
+  }, { autosave: privateEditing(ctx) });
+  return card("Portada del trimestre", form);
+}
+
 function quarterIntroduction(ctx, quarter) {
   const editable = ctx.canEdit;
   const intro = quarter.introduction ?? {};
-  const subtitle = input("introductionSubtitle", intro.subtitle ?? "", { disabled: !editable });
-  const image = imageUploadField("introductionImage", "Adjuntar imagen de la introducción", intro.image, editable);
-  const content = area("introductionText", quarter.description ?? "", {
-    class: "editor-body", readonly: !editable, rows: "10",
-  });
-  const previewTitle = el("h3", {}, subtitle.value || "Introducción del trimestre");
-  const preview = el("div", { class: "preview" }, previewTitle, readingPreview(content.value));
-  const updatePreview = () => {
-    previewTitle.textContent = subtitle.value || "Introducción del trimestre";
-    preview.replaceChildren(previewTitle, ...readingPreview(content.value));
-  };
-  subtitle.addEventListener("input", updatePreview);
-  content.addEventListener("input", updatePreview);
+  const image = imageUploadField(ctx, "introductionImage", "Adjuntar imagen de la introducción", intro.image, intro.imageAsset, editable);
+  const content = area("introductionText", quarter.description ?? "", { class: "editor-body", readonly: !editable, rows: 12 });
   const form = el("form", { class: "stack-compact" },
-    field("Subtítulo", subtitle), image.node, field("Texto de la introducción", content, { wide: true }),
-    el("div", { class: "stack-compact" }, el("h3", {}, "Vista previa"), preview,
-      referencesList(intro.studyReferences ?? [])),
-    editable ? button("Guardar introducción", { type: "submit" }) : null);
-  if (editable) bindForm(form, async data => {
-    const file = image.file();
-    const imageAssetId = file ? await uploadImage(ctx, file) : undefined;
+    el("div", { class: "form-grid" },
+      field("Título de la introducción", input("introductionSubtitle", intro.subtitle ?? "", { disabled: !editable })),
+      field("Autor", input("author", intro.author ?? "", { disabled: !editable, maxlength: 120 }))),
+    editorField("Texto de la introducción", content, editable),
+    field("Biografía del autor", area("authorBio", intro.authorBio ?? "", { disabled: !editable, rows: 3 })),
+    image.node,
+    field("Texto alternativo de la imagen", input("imageAlt", intro.imageAlt ?? "", { disabled: !editable, maxlength: 260 })),
+    el("details", { class: "disclosure" }, el("summary", {}, "Video de presentación"),
+      field("Dirección del video", input("videoUrl", intro.videoUrl ?? "", { disabled: !editable })),
+      field("Pie del video", input("videoCaption", intro.videoCaption ?? "", { disabled: !editable }))),
+    editable ? button("Guardar introducción", { type: "submit", appearance: "secondary" }) : null);
+  if (editable) bindForm(form, async (data, _, _event, { background }) => {
+    const file = data.get("introductionImage");
+    const imageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
     const result = await ctx.change("quarter.update", {
       quarterId: quarter.id, description: data.get("introductionText"),
-      introduction: { subtitle: data.get("introductionSubtitle"), ...(imageAssetId && { imageAssetId }) },
-    }, "Introducción guardada.");
-    image.dispose();
-    return result;
-  });
-  return card("Introducción del trimestre", form, {
-    caption: quarter.title,
-    action: ctx.capabilities.staging ? actionLink("Ver en prueba", "/trimestres/" + quarter.id + "/", "small secondary", {
-      target: "_blank", rel: "noopener",
-    }) : null,
-  });
+      introduction: { subtitle: data.get("introductionSubtitle"), author: data.get("author"), authorBio: data.get("authorBio"),
+        imageAlt: data.get("imageAlt"), videoUrl: data.get("videoUrl"), videoCaption: data.get("videoCaption"), ...(imageAssetId && { imageAssetId }) },
+    }, "Introducción guardada.", { background });
+    image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.introduction?.imageAsset);
+  }, { autosave: privateEditing(ctx) });
+  return card("Introducción", form);
 }
 
 function lessonDetails(ctx, quarter, lesson) {
-  const image = imageUploadField("lessonImage", "Adjuntar carátula de la lección", lesson.image, ctx.canEdit);
+  const image = imageUploadField(ctx, "lessonImage", "Adjuntar carátula de la lección", lesson.image, lesson.imageAsset, ctx.canEdit);
   const form = el("form", { class: "stack-compact" },
     el("div", { class: "form-grid" },
       field("Título de la lección", input("title", lesson.title, { disabled: !ctx.canEdit, required: true })),
-      field("Rango de fechas", input("dateRange", lesson.dateRange, { disabled: !ctx.canEdit })),
-      field("Resumen", area("summary", lesson.summary, { rows: "2", disabled: !ctx.canEdit }), { wide: true })),
+      field("Rango de fechas", input("dateRange", lesson.dateRange, { disabled: !ctx.canEdit }))),
+    editorField("Resumen", area("summary", lesson.summary, { rows: "2", disabled: !ctx.canEdit }), ctx.canEdit),
     image.node,
-    ctx.canEdit ? button("Guardar ficha", { type: "submit", appearance: "secondary small" }) : null);
-  if (ctx.canEdit) bindForm(form, async data => {
-    const file = image.file();
-    const imageAssetId = file ? await uploadImage(ctx, file) : undefined;
+    ctx.canEdit ? button("Guardar ficha", { type: "submit", appearance: "secondary" }) : null);
+  if (ctx.canEdit) bindForm(form, async (data, _, _event, { background }) => {
+    const file = data.get("lessonImage");
+    const imageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
     const result = await ctx.change("lesson.update", {
       quarterId: quarter.id, lessonId: lesson.id, title: data.get("title"),
       dateRange: data.get("dateRange"), summary: data.get("summary"), ...(imageAssetId && { imageAssetId }),
-    }, "Ficha de lección guardada.");
-    image.dispose();
-    return result;
-  });
-  return el("details", { class: "disclosure" }, el("summary", {}, "Ficha de la lección"), form);
+    }, "Ficha de lección guardada.", { background });
+    image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.lessons.find(item => item.id === lesson.id)?.imageAsset);
+  }, { autosave: privateEditing(ctx) });
+  return el("details", { class: "card disclosure" }, el("summary", {}, "Ficha y carátula de la lección"), form);
 }
 
 function editDay(ctx, quarter, lesson, day) {
@@ -422,14 +522,15 @@ function editDay(ctx, quarter, lesson, day) {
       field("Título del día", title), field("Fecha", input("date", day.date, { type: "date", readonly: !editable })),
       field("Referencia del versículo clave", verseRef),
       field("Texto del versículo clave", verseText, { wide: true })),
-    field("Lectura", content, { help: "Acepta títulos, énfasis, citas y listas en Markdown." }),
+    editorField("Lectura", content, editable),
     editable ? button("Guardar lectura", { type: "submit" }) : null);
-  if (editable) bindForm(form, data => ctx.change("day.update", {
+  if (editable) bindForm(form, (data, _, _event, { background }) => ctx.change("day.update", {
     quarterId: quarter.id, lessonId: lesson.id, dayId: day.id,
     title: data.get("title"), date: data.get("date"),
     keyVerseText: data.get("keyVerseText"), keyVerseReference: data.get("keyVerseReference"),
     contentMarkdown: data.get("contentMarkdown"),
-  }, "Lectura guardada.", { selection: { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id } }));
+  }, "Lectura guardada.", { background, selection: { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id } }),
+  { autosave: privateEditing(ctx) });
   const origin = day.contentSource;
   const provenance = origin ? el("div", { class: "notice wrap small" },
     "Origen: ", origin.name ?? origin.file ?? origin.originUrl ?? origin.url ?? origin.kind ?? "archivo importado",
@@ -438,10 +539,7 @@ function editDay(ctx, quarter, lesson, day) {
     card(day.dayName ?? day.id, form, { caption: lessonLabel(lesson) }),
     el("div", { class: "stack" },
       card("Vista de lectura", el("div", { class: "stack-compact" }, versePreview, preview, provenance)),
-      card("Referencias bíblicas", refs, { action: refsButton }),
-      ctx.capabilities.staging ? actionLink("Ver esta lectura en la copia", `/trimestres/${quarter.id}/lecciones/${lesson.id}/${day.id}/`, "secondary", {
-        target: "_blank", rel: "noopener",
-      }) : null));
+      card("Referencias bíblicas", refs, { action: refsButton })));
 }
 
 const resourceTypes = [["audio", "Audio"], ["ppt", "Presentación"], ["pdf", "PDF"], ["article", "Artículo HTML"],

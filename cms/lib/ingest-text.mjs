@@ -157,16 +157,43 @@ function plainNodeText(node, depth = 0) {
   return (node.childNodes ?? []).map(child => plainNodeText(child, depth + 1)).join("");
 }
 
+function htmlTableToMarkdown(table, depth, skipNodes) {
+  const rows = [];
+  function visit(node) {
+    if (node !== table && node.tagName === "table" || hidden(node)) return;
+    if (node.tagName === "tr") {
+      const cells = (node.childNodes ?? []).filter(cell => ["td", "th"].includes(cell.tagName));
+      if (cells.length) rows.push(cells.map(cell =>
+        htmlNodeToText(cell, false, depth + 1, skipNodes).trim().replace(/\s+/g, " ").replaceAll("|", "\\|")));
+      return;
+    }
+    for (const child of node.childNodes ?? []) visit(child);
+  }
+  visit(table);
+  const columns = Math.max(0, ...rows.map(row => row.length));
+  if (!columns) return "";
+  const format = row => "| " + Array.from({ length: columns }, (_, index) => row[index] ?? "").join(" | ") + " |";
+  return "\n\n" + [format(rows[0]), format(Array(columns).fill("---")), ...rows.slice(1).map(format)].join("\n") + "\n\n";
+}
+
 function htmlNodeToText(node, preserveLines, depth = 0, skipNodes = new Set()) {
   if (skipNodes.has(node) || depth > 180 || hidden(node) || DROP_TAGS.has(node.tagName)) return "";
   if (node.nodeName === "#text") {
     return preserveLines ? node.value : node.value.replace(/\s+/g, " ");
   }
   const tag = node.tagName ?? "";
+  if (node.attrs?.some(item => item.name === "class" && item.value.split(/\s+/).includes("blank-line"))) return "____";
+  if (tag === "table") return htmlTableToMarkdown(node, depth, skipNodes);
   if (tag === "br") return "\n";
   if (tag === "hr") return "\n\n";
   if (tag === "img") return node.attrs?.find(({ name }) => name === "alt")?.value || "";
   const content = (node.childNodes ?? []).map(child => htmlNodeToText(child, preserveLines, depth + 1, skipNodes)).join("");
+  if (tag === "a" && content.trim()) {
+    const address = node.attrs?.find(({ name }) => name === "href")?.value;
+    if (address && !findBibleReferenceMatches(content).length && /^https:\/\/[A-Za-z0-9.-]+(?:[/?#][^\s<>()]*)?$/i.test(address)) {
+      return "[" + content.trim().replaceAll("[", "").replaceAll("]", "") + "](" + address + ")";
+    }
+  }
   if (tag === "strong" || tag === "b") return content.trim() ? "**" + content.trim() + "**" : content;
   if (tag === "em" || tag === "i") return content.trim() ? "*" + content.trim() + "*" : content;
   if (/^h[1-6]$/.test(tag)) {
@@ -302,7 +329,7 @@ function dayInformation(card) {
 }
 
 function orderedCardDays(information) {
-  if (information.length !== 7) return information.map((item, index) => item.dayId ?? DAYS[index]);
+  if (information.length !== 7) return information.map(item => item.dayId);
   const explicit = information.map(item => item.dayId);
   const knownIndexes = explicit.flatMap((day, index) => day ? [{ index, day: DAYS.indexOf(day) }] : []);
   if (knownIndexes.some(({ day }) => day < 0) || knownIndexes.some((item, index) => index > 0 && item.day <= knownIndexes[index - 1].day)) {
@@ -341,14 +368,20 @@ function structuredHtml(text, name, context) {
     if (article) {
       const info = dayInformation(article);
       const labelNode = (article.childNodes ?? []).find(node => normalizedWord(elementText(node)) === "introduccion");
-      const skip = new Set([info.dateNode, info.titleNode, labelNode].filter(Boolean));
+      const authorBox = (article.childNodes ?? []).find(node =>
+        node.attrs?.some(attr => attr.name === "class" && attr.value.split(/\s+/).includes("author-box")));
+      const authorName = authorBox && findTag(authorBox, "strong");
+      const author = authorName ? elementText(authorName).slice(0, 120) : undefined;
+      const bio = authorBox ? elementText(authorBox).slice(0, 5000) : undefined;
+      const skip = new Set([info.dateNode, info.titleNode, labelNode, authorBox].filter(Boolean));
       const body = tidyMarkdown((article.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip)).join(""));
       return {
         context: documentContext,
         introduction: true,
         lessonTitle: title,
         fragments: [{ location: "Documento · Introducción del trimestre", title: info.title || "Introducción",
-          text: body, suggestedContentType: "quarter-introduction" }],
+          text: body, suggestedContentType: "quarter-introduction",
+          ...(author && { suggestedAuthor: author }), ...(bio && { suggestedAuthorBio: bio }) }],
       };
     }
   }

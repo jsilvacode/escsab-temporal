@@ -1,3 +1,4 @@
+import { readerQuarter } from "./editorialVisibility.mjs";
 import registry from "../../resource-automation.json";
 import type { Lesson, LessonDay, Quarter } from "@app-types/lesson";
 import type { Resource, ResourceRole } from "@app-types/resource";
@@ -12,7 +13,7 @@ export function getQuarter(quarterId = activeQuarterId): Quarter {
   const entry = registry.quarters.find(item => item.id === quarterId);
   const catalog = entry && catalogs[`../data/quarters/${entry.id}.json`]?.default;
   if (!catalog || catalog.id !== quarterId) throw new Error(`Trimestre desconocido: ${quarterId}`);
-  return catalog;
+  return readerQuarter(catalog, entry.status === "draft" || import.meta.env.INCLUDE_DRAFT_QUARTERS === "1");
 }
 
 export function getQuarters(): Quarter[] {
@@ -38,8 +39,10 @@ export function getDay(lessonId: string, dayId: string, quarterId = activeQuarte
 }
 
 export function getAllResources(quarterId = activeQuarterId): Resource[] {
-  const quarter = getQuarter(quarterId);
-  const lessonResources = quarter.lessons.flatMap((lesson) => lesson.resources ?? []);
+  const quarter = catalogs[`../data/quarters/${quarterId}.json`]?.default ?? getQuarter(quarterId);
+  const lessonResources = quarter.lessons.flatMap((lesson) => [
+    ...(lesson.resources ?? []), ...lesson.days.flatMap(day => day.resources ?? []),
+  ]);
   return [...(quarter.resources ?? []), ...lessonResources];
 }
 

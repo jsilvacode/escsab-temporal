@@ -29,7 +29,18 @@ export function editorialResourcePath(url) {
 }
 
 const isRecord = value => value !== null && typeof value === "object" && !Array.isArray(value);
-const equal = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+export function sameEditorialValue(left, right) {
+  if (left === right) return true;
+  if (Array.isArray(left) && Array.isArray(right)) {
+    return left.length === right.length && left.every((item, index) => sameEditorialValue(item, right[index]));
+  }
+  if (!isRecord(left) || !isRecord(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length
+    && keys.every(key => Object.hasOwn(right, key) && sameEditorialValue(left[key], right[key]));
+}
+
+const equal = sameEditorialValue;
 
 function keyed(value) {
   if (!Array.isArray(value)) return false;
@@ -40,7 +51,8 @@ function keyed(value) {
 function mergeValue(base, editor, latest, path, conflicts) {
   if (equal(base, editor)) return latest;
   if (equal(editor, latest) || equal(base, latest)) return editor;
-  if (isRecord(base) && isRecord(editor) && isRecord(latest)) {
+  if ((base === undefined || isRecord(base)) && isRecord(editor) && isRecord(latest)) {
+    base ??= {};
     const keys = new Set([...Object.keys(latest), ...Object.keys(editor), ...Object.keys(base)]);
     return Object.fromEntries([...keys].flatMap(key => {
       const next = mergeValue(

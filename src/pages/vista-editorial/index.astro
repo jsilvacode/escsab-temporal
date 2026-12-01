@@ -1,0 +1,36 @@
+---
+import "@styles/globals.css";
+---
+
+<!doctype html>
+<html lang="es-CL">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Vista previa privada | Escuela Sabática CL</title>
+  </head>
+  <body>
+    <main id="draft-reader" class="main-content" aria-label="Página del lector">
+      <div class="content-wrap"><p>Para ver una edición, abre «Ver vista previa» desde el panel.</p></div>
+    </main>
+    <script>
+      import { createElement } from "react";
+      import { createRoot } from "react-dom/client";
+      import { EditorialReader } from "@components/quarter/EditorialReader";
+
+      const mount = document.querySelector<HTMLElement>("#draft-reader");
+      if (mount && window.parent !== window) {
+        window.addEventListener("message", event => {
+          if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "escuela:preview") return;
+          const { quarter, lessonId, dayId, section } = event.data;
+          if (!quarter || !Array.isArray(quarter.lessons) || mount.dataset.ready) return;
+          mount.dataset.ready = "true";
+          createRoot(mount).render(createElement(EditorialReader, { quarter, target: { lessonId, dayId, section } }));
+          window.parent.postMessage({ type: "escuela:preview-opened" }, location.origin);
+        });
+        window.parent.postMessage({ type: "escuela:preview-ready" }, location.origin);
+      }
+    </script>
+  </body>
+</html>

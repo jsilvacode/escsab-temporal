@@ -127,28 +127,83 @@ export function waitForSubmissions() {
   return Promise.all(pendingSubmissions);
 }
 
-export function bindForm(form, handler) {
+export function bindForm(form, handler, { autosave = false } = {}) {
   const messages = el("div", { class: "form-notice", "aria-live": "polite" });
   form.append(messages);
-  form.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (form.getAttribute("aria-busy") === "true") return;
+  let changes = 0;
+  let timer;
+  let current;
+  const run = (event, background = false) => {
+    clearTimeout(timer);
+    if (current) return current;
+    if (!form.checkValidity()) {
+      if (autosave) form.dispatchEvent(new Event("cms:save-error", { bubbles: true }));
+      if (!background) form.reportValidity();
+      return Promise.resolve(false);
+    }
+    const saving = changes;
     const active = [...form.querySelectorAll("button[type=submit]")].filter(node => !node.disabled);
     form.setAttribute("aria-busy", "true");
+    if (autosave) form.dispatchEvent(new Event("cms:saving", { bubbles: true }));
     messages.replaceChildren();
-    try {
-      const data = new FormData(form);
-      for (const node of active) node.disabled = true;
-      await trackSubmission(() => handler(data, messages, event));
-      delete form.dataset.cmsDirty;
-    } catch (error) {
-      if (form.isConnected) setFeedback(messages, error);
-    } finally {
-      for (const node of active) node.disabled = false;
-      form.removeAttribute("aria-busy");
+    const data = new FormData(form);
+    for (const node of active) node.disabled = true;
+    current = trackSubmission(async () => {
+      try {
+        await handler(data, messages, event, { background: background || autosave });
+        if (saving === changes) delete form.dataset.cmsDirty;
+        return true;
+      } catch (error) {
+        if (form.isConnected) {
+          setFeedback(messages, error);
+          if (autosave) form.dispatchEvent(new Event("cms:save-error", { bubbles: true }));
+        }
+        return false;
+      } finally {
+        for (const node of active) node.disabled = false;
+        form.removeAttribute("aria-busy");
+        current = undefined;
+        if (autosave && saving !== changes) schedule();
+      }
+    });
+    return current;
+  };
+  function schedule() {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (form.isConnected && form.dataset.cmsDirty === "true") void run(undefined, true);
+    }, 1100);
+  }
+  const touch = () => {
+    if (!form.hasAttribute("data-skip-dirty")) form.dataset.cmsDirty = "true";
+    ++changes;
+    if (autosave) {
+      form.dispatchEvent(new Event("cms:changes", { bubbles: true }));
+      schedule();
     }
+  };
+  form.addEventListener("input", touch);
+  form.addEventListener("change", touch);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    void run(event);
   });
+  if (autosave) form.saveEditorial = async () => {
+    if (current && !await current) return false;
+    if (form.dataset.cmsDirty !== "true") return true;
+    return run();
+  };
   return form;
+}
+
+// Flush the form the editor is leaving. A validation error keeps the same
+// field and draft open, including data entered after an in-flight save.
+export async function saveEditorialForms() {
+  for (const form of document.querySelectorAll('form[data-cms-dirty="true"], form[aria-busy="true"]')) {
+    if (!form.saveEditorial) continue;
+    if (!await form.saveEditorial() || form.dataset.cmsDirty === "true") return false;
+  }
+  return true;
 }
 
 export function card(title, children, options = {}) {
@@ -201,9 +256,9 @@ export function confirmDialog(title, message, label = "Confirmar") {
       el("header", { class: "dialog-head" }, el("h2", { id: "confirm-action" }, title)),
       el("div", { class: "dialog-inner stack" },
         el("p", {}, message),
-        el("form", { method: "dialog", class: "row row-end" },
-          button("Cancelar", { type: "submit", value: "cancel", appearance: "secondary", autofocus: true }),
-          button(label, { type: "submit", value: "yes", appearance: "danger" }))));
+        el("div", { class: "row row-end" },
+          button("Cancelar", { appearance: "secondary", autofocus: true, onClick: () => dialog.close("cancel") }),
+          button(label, { onClick: () => dialog.close("yes") }))));
     dialog.addEventListener("close", () => {
       const confirmed = dialog.returnValue === "yes";
       dialog.remove();
