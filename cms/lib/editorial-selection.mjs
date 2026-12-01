@@ -1,10 +1,11 @@
+import { quarterResourceList } from "../../src/lib/resourcePlacements.ts";
 import { hasDayReading } from "../../src/lib/editorialVisibility.mjs";
 import { applyChange } from "./catalog-model.mjs";
 import { mergeEditorialSnapshot, sameEditorialValue } from "./publication-model.mjs";
 
 const quarterMetadata = ["title", "subtitle", "dateRange", "keyVerse", "coverImage", "coverImageAsset"];
 const introduction = ["description", "introduction"];
-const materials = ["resources", "reavivados", "resourceAutomation"];
+const materials = ["resources", "reavivados", "resourceAutomation", "libraryCollections"];
 
 function fields(object, names) {
   return Object.fromEntries(names.filter(name => Object.hasOwn(object, name)).map(name => [name, object[name]]));
@@ -43,6 +44,16 @@ const quarterMaterials = quarter => ({
 
 const byId = (items, id) => items.find(item => item.id === id);
 const activation = ["activeCatalog", "scheduledActivation"];
+
+function usedWidgetIds(quarter) {
+  return new Set(quarterResourceList(quarter).flatMap(resource =>
+    (resource.placements ?? []).filter(place => place.surface === "study" && place.widgetId).map(place => place.widgetId)));
+}
+
+function addWidgets(site, widgets) {
+  const list = site.widgets ??= [];
+  for (const widget of widgets) if (!byId(list, widget.id)) list.push(structuredClone(widget));
+}
 
 function operations(base, draft) {
   const pieces = new Map();
@@ -106,6 +117,9 @@ function operations(base, draft) {
       }
     }
     if (compare(quarterMaterials(previous), quarterMaterials(quarter))) {
+      const needed = usedWidgetIds(quarter);
+      const widgets = (draft.site.widgets ?? []).filter(widget => widget.type === "materials" && needed.has(widget.id)
+        && !byId(base.site.widgets ?? [], widget.id));
       offer(id + "/recursos", "Biblioteca, fuentes y materiales", output => {
         const target = ensure(output);
         updateFields(target, quarter, materials);
@@ -114,7 +128,8 @@ function operations(base, draft) {
           updateFields(oldLesson, lesson, ["resources"]);
           for (const day of lesson.days) updateFields(byId(oldLesson.days, day.id), day, ["audio", "resources"]);
         }
-      }, info);
+        addWidgets(output.site, widgets);
+      }, { ...info, ...(widgets.length && { dependentWidgets: widgets.map(widget => widget.title) }) });
     }
   }
   if (compare(fields(base.registry, activation), fields(draft.registry, activation))) {
@@ -172,7 +187,13 @@ export function reverseEditorialPublication(before, after, latest) {
     if (!desired.years.includes(live.year)) desired.years.push(live.year);
     desired.years.sort((a, b) => a - b);
   }
-  return mergeEditorialSnapshot(after, desired, latest);
+  const reverted = mergeEditorialSnapshot(after, desired, latest);
+  // A subsequent material can reuse a widget introduced by this publication.
+  const stillUsed = new Set(Object.values(reverted.quarters).flatMap(quarter => [...usedWidgetIds(quarter)]));
+  const added = new Set((after.site.widgets ?? []).filter(widget => !byId(before.site.widgets ?? [], widget.id)).map(widget => widget.id));
+  addWidgets(reverted.site, (latest.site.widgets ?? []).filter(widget => widget.type === "materials" &&
+    added.has(widget.id) && stillUsed.has(widget.id)));
+  return reverted;
 }
 
 export function releasePages(snapshot, pieces) {

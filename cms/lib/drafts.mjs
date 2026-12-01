@@ -116,7 +116,7 @@ export function acceptChange(store, user, id, body) {
     const action = requiredText(body.action, "la acción", 80);
     const data = record(body.data);
     let snapshot = JSON.parse(row.snapshot);
-    if (["site.update", "resource.host.allow", "resource.index"].includes(action)) requireAdmin(user);
+    if (["site.update", "resource.host.allow", "resource.index", "resource.review-source"].includes(action)) requireAdmin(user);
     if (action === "day.update") {
       if (data.importJobId) snapshot = assignImportedFragment(snapshot, getJob(store, row.id, data.importJobId), {
         ...data, item: data.importItem, fragment: data.importFragment,

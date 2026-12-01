@@ -32,9 +32,10 @@ export function sandboxClient() {
     return (await request("publish", form)).json();
   }
 
-  async function download(source) {
+  async function download(source, { maxBytes, allowMissing, allowedHosts } = {}) {
     const address = publicSource(source);
-    const response = await request("source", { source: address.href });
+    const response = await request("source", { source: address.href, maxBytes, allowMissing, allowedHosts });
+    if (response.headers.get("Content-Type")?.includes("application/json")) return response.json();
     return {
       bytes: new Uint8Array(await response.arrayBuffer()),
       url: publicSource(decodeURIComponent(response.headers.get("X-CMS-Source-URL"))),
@@ -44,7 +45,6 @@ export function sandboxClient() {
 
   return {
     publish, download,
-    async review(data) { return (await request("scan", data)).json(); },
     async undo(id) { return (await request("undo", { id })).json(); },
     async status(id) { return (await request("status?id=" + encodeURIComponent(id))).json(); },
     async history() { return (await request("history")).json(); },

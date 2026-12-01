@@ -48,9 +48,15 @@ function keyed(value) {
   return ids.every(id => typeof id === "string" && id.length) && new Set(ids).size === ids.length;
 }
 
+export function reviewSourceIdentity(source) {
+  const scope = source.scope ?? {};
+  return JSON.stringify([source.type, source.url, scope.lessonId ?? "", scope.dayId ?? "", [...(source.extraHosts ?? [])].sort()]);
+}
+
 function mergeValue(base, editor, latest, path, conflicts) {
   if (equal(base, editor)) return latest;
   if (equal(editor, latest) || equal(base, latest)) return editor;
+  if (path.endsWith("/resourceAutomation/reviewSourceResults")) return latest;
   if ((base === undefined || isRecord(base)) && isRecord(editor) && isRecord(latest)) {
     base ??= {};
     const keys = new Set([...Object.keys(latest), ...Object.keys(editor), ...Object.keys(base)]);
@@ -85,11 +91,25 @@ function mergeValue(base, editor, latest, path, conflicts) {
 
 export function mergeEditorialSnapshot(base, edited, latest) {
   const conflicts = [];
-  const result = mergeValue(base, edited, latest, "", conflicts);
+  let result = mergeValue(base, edited, latest, "", conflicts);
   if (conflicts.length) {
     const error = new Error("El sitio también cambió en estas secciones. Tus cambios siguen guardados.");
     error.details = conflicts.slice(0, 8).map(path => path.replace(/^\//, "").replaceAll("/", " · "));
     throw error;
+  }
+  let cloned = false;
+  for (const [quarterId, quarter] of Object.entries(result.quarters)) {
+    const settings = quarter.resourceAutomation;
+    if (!settings?.reviewSourceResults) continue;
+    const current = new Map((settings.reviewSources ?? []).map(source => [source.id, reviewSourceIdentity(source)]));
+    const stale = Object.entries(settings.reviewSourceResults).filter(([id, outcome]) =>
+      !current.has(id) || outcome.sourceSignature !== current.get(id));
+    if (!stale.length) continue;
+    if (!cloned) {
+      result = structuredClone(result);
+      cloned = true;
+    }
+    for (const [id] of stale) delete result.quarters[quarterId].resourceAutomation.reviewSourceResults[id];
   }
   return result;
 }

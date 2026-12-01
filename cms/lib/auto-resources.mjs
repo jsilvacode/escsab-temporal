@@ -1,5 +1,6 @@
 import { applyChange, loadSnapshot } from "./catalog.mjs";
-import { inspectCandidate, resourceAt } from "./resource-media.mjs";
+import { inspectCandidate, isEditorialResource, resourceAt } from "./resource-media.mjs";
+import { validateAsset } from "./ingest-assets.mjs";
 import { downloadImportSource } from "./ingest-remote.mjs";
 import { discoverQuarterResources, discoverResourceIndex } from "./resource-discovery.mjs";
 import { approvedHosts, sourceUrl, writeBlob } from "./jobs.mjs";
@@ -13,7 +14,7 @@ function slotLabel(candidate) {
 function applyFound(store, snapshot, quarterId, found) {
   const candidate = found.candidate;
   const existing = resourceAt(snapshot.quarters[quarterId], candidate);
-  if (existing?.source?.kind === "manual") return { snapshot, applied: false };
+  if (isEditorialResource(existing)) return { snapshot, applied: false };
   const host = sourceUrl(found.url).hostname;
   const approved = store.get("SELECT 1 FROM approved_hosts WHERE host = ?", host);
   requireCondition(approved, 422, "El dominio ya no está autorizado.");
@@ -109,7 +110,8 @@ export function materialJobRunner(store, root, { download = downloadImportSource
         outcomes.push(...candidates.map(candidate => ({ candidate, state: "pending", message: "La revisión alcanzó su límite. El recurso se comprobará en la próxima ejecución." })));
         continue;
       }
-      const group = await Promise.all(candidates.map(candidate => inspectCandidate(candidate, allowedHosts, download, resourceAt(quarter, candidate))));
+      const group = await Promise.all(candidates.map(candidate => inspectCandidate(candidate, allowedHosts, download,
+        resourceAt(quarter, candidate), validateAsset)));
       for (const material of group) {
         if (material.asset) budget -= material.asset.sizeBytes;
         if (material.bytes) {

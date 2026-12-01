@@ -74,6 +74,11 @@ def _resource_index(catalog: dict[str, Any]) -> dict[tuple[int, str], dict[str, 
     }
 
 
+def _editor_selected(resource: dict[str, Any]) -> bool:
+    source = resource.get("source", {})
+    return source.get("kind") == "manual" or source.get("editorSelected") is True
+
+
 def _discover_audio(
     catalog: dict[str, Any],
     *,
@@ -111,7 +116,7 @@ def _discover_audio(
                 for template in templates
             ]
             existing = by_slot.get((lesson_number, day_id))
-            if existing and existing.get("source", {}).get("kind") == "manual":
+            if existing and _editor_selected(existing):
                 continue
             existing_url = (
                 (existing.get("source") or {}).get("url") or existing.get("url")
@@ -332,7 +337,7 @@ def _discover_presentations(
     def probe(item: tuple[int, str]) -> tuple[int, str, Any]:
         lesson_number, url = item
         existing = presentations.get(lesson_number)
-        if existing and existing.get("source", {}).get("kind") == "manual":
+        if existing and _editor_selected(existing):
             return lesson_number, url, None
         return lesson_number, url, probe_url(
             url,
@@ -564,7 +569,7 @@ def _stage_local_url_sources(
     skip_resource_ids = skip_resource_ids or set()
     for resource in all_resources(catalog):
         source = resource.get("source", {})
-        if resource.get("storage") != "local" or source.get("kind") != "url":
+        if resource.get("storage") != "local" or source.get("kind") != "url" or _editor_selected(resource):
             continue
         if resource["id"] in skip_resource_ids or resource.get("role") == BOOK_ROLE:
             continue

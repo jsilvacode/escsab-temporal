@@ -533,7 +533,11 @@ def valid_placements(placements: Any, lessons: dict[int, dict[str, Any]]) -> boo
         if day is not None and (lesson is None or not isinstance(day, str)
                                 or not any(item.get("id") == day for item in lessons[lesson].get("days", []))):
             return False
-        key = (surface, lesson, day)
+        widget = place.get("widgetId")
+        if widget is not None and (surface != "study" or not isinstance(widget, str)
+                                   or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", widget)):
+            return False
+        key = (surface, lesson, day, widget)
         if key in seen:
             return False
         seen.add(key)

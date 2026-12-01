@@ -1,5 +1,8 @@
-import { basename } from "node:path";
-import { MAX_ASSET_BYTES, validateAsset } from "./ingest-assets.mjs";
+import { MAX_ASSET_BYTES } from "./asset-format.mjs";
+
+export function isEditorialResource(resource) {
+  return resource?.source?.kind === "manual" || resource?.source?.editorSelected === true;
+}
 
 export function resourceAt(quarter, slot) {
   return [...(quarter.resources ?? []), ...quarter.lessons.flatMap(lesson => [...lesson.resources ?? [], ...lesson.days.flatMap(day => day.resources ?? [])])].find(
@@ -7,8 +10,8 @@ export function resourceAt(quarter, slot) {
   );
 }
 
-export async function inspectCandidate(candidate, allowedHosts, download, known) {
-  if (known?.source?.kind === "manual") return { candidate, state: "unchanged", message: "Se conserva el archivo editorial." };
+export async function inspectCandidate(candidate, allowedHosts, download, known, validateAsset) {
+  if (isEditorialResource(known)) return { candidate, state: "unchanged", message: "Se conserva el archivo editorial." };
   const links = [...new Set([candidate.url, ...(candidate.alternativeUrls ?? [])])].slice(0, 5);
   let failure;
   for (const link of links) {
@@ -16,8 +19,8 @@ export async function inspectCandidate(candidate, allowedHosts, download, known)
       const response = await download(link, { allowedHosts, maxBytes: MAX_ASSET_BYTES, allowMissing: true });
       if (response.missing) continue;
       const extension = candidate.type === "audio" ? "mp3" : "pptx";
-      const name = decodeURIComponent(basename(response.url.pathname));
-      const asset = validateAsset(name.toLowerCase().endsWith(`.${extension}`) ? name : `material.${extension}`, response.bytes);
+      const name = decodeURIComponent(response.url.pathname.split("/").filter(Boolean).at(-1) ?? "");
+      const asset = await validateAsset(name.toLowerCase().endsWith(`.${extension}`) ? name : `material.${extension}`, response.bytes);
       if (asset.kind !== candidate.type) throw new Error("El archivo no coincide con el material esperado.");
       const url = new URL(link).href;
       const unchanged = candidate.type === "audio"

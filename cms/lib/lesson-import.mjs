@@ -114,7 +114,7 @@ export function automaticImportAssignments(job, target, snapshot) {
       contentMarkdown: fragment.text ?? "" }] };
   }
 
-  if (target.element !== "lesson") return { ready: false, reason: "Este destino requiere una revisión manual." };
+  if (!["lesson", "day"].includes(target.element)) return { ready: false, reason: "Este destino requiere una revisión manual." };
   const lesson = quarter.lessons?.find(item => item.id === target.lessonId);
   if (!lesson || lesson.days?.length !== 7) return { ready: false, reason: "La lección seleccionada no tiene siete días." };
   const declared = [...new Set(fragments.map(({ fragment, item }) =>
@@ -122,6 +122,23 @@ export function automaticImportAssignments(job, target, snapshot) {
   if (declared.some(number => number !== lesson.number)) {
     return { ready: false, reason: "Seleccionaste la lección " + lesson.number + ". El archivo indica " +
       (declared.length === 1 ? "la lección " : "las lecciones ") + declared.join(", ") + "." };
+  }
+
+  if (target.element === "day") {
+    const day = lesson.days.find(value => value.id === target.dayId);
+    const found = fragments[0];
+    if (!day || fragments.length !== 1 || !found?.fragment.text?.trim() || found.fragment.warnings?.length ||
+      found.item.result?.warnings?.length || found.fragment.suggestedContentType === "quarter-introduction") {
+      return { ready: false, reason: "Este documento debe contener la lectura de un solo día." };
+    }
+    const { fragment, itemIndex, fragmentIndex } = found;
+    if (fragment.suggestedDayId && fragment.suggestedDayId !== day.id ||
+        fragment.suggestedDate && fragment.suggestedDate !== day.date ||
+        fragment.suggestedMonthDay && fragment.suggestedMonthDay !== day.date?.slice(-5)) {
+      return { ready: false, reason: "La fecha o el día del documento difieren de " + day.dayName + " en la lección " + lesson.number + "." };
+    }
+    return { ready: true, assignments: [{ item: itemIndex, fragment: fragmentIndex, quarterId: quarter.id,
+      lessonId: lesson.id, dayId: day.id, contentMarkdown: fragment.text, title: fragment.title || undefined }] };
   }
 
   const seen = new Set();

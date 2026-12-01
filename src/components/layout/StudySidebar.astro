@@ -1,6 +1,6 @@
 ---
 import { PlacedStudyResources } from "@components/resources/PlacedStudyResources";
-import { placedStudyResources, readingAudio } from "@lib/resourcePlacements";
+import { studyMaterialGroups } from "@lib/resourcePlacements";
 import { siteConfig } from "@data/siteConfig";
 import type { Lesson, LessonDay } from "@app-types/lesson";
 import { getReavivados } from "@lib/reavivados";
@@ -17,9 +17,8 @@ const { lesson, quarterId, activeDay } = Astro.props;
 const quarter = getQuarter(quarterId);
 const ppt = getPresentationResource(lesson.number, quarterId);
 const resources = getAllResources(quarterId);
-const audio = activeDay && readingAudio(resources, lesson.number, activeDay);
-const placedResources = placedStudyResources(resources, lesson.number, activeDay?.id)
-  .filter(resource => resource.role !== "daily-audio" || resource.url !== audio?.url);
+const materials = activeDay ? studyMaterialGroups(resources, siteConfig.widgets, quarterId, lesson.number, activeDay)
+  : { general: [], named: [] };
 const allAttachments = resources.filter(resource => !resource.placements && resource.type === "attachment" && resource.url && resource.url !== "#");
 const lessonAttachments = allAttachments.filter(resource => resource.role === "weekly-attachment" && resource.lessonNumber === lesson.number);
 const attachments = lessonAttachments.filter(resource => !resource.dayId);
@@ -36,6 +35,7 @@ const widgets = siteConfig.widgets.filter(widget =>
   widget.enabled
   && (!widget.quarterId || widget.quarterId === quarterId)
   && (!widget.dayId || widget.dayId === activeDay?.id)
+  && (widget.type !== "materials" || materials.named.some(group => group.id === widget.id))
   && (widget.type !== "friday-reading" || activeDay?.id === "viernes")
   && (widget.type !== "complementary-book" || book || quarter.resourceAutomation?.complementaryBookDiscovery),
 );
@@ -47,9 +47,13 @@ const articleFor = {
 };
 ---
 
-{(widgets.length > 0 || otherAttachments.length > 0 || placedResources.length > 0) && (
+{(widgets.length > 0 || otherAttachments.length > 0 || materials.general.length > 0) && (
   <aside class="right-rail" aria-label="Material complementario">
     {widgets.map(widget => {
+      if (widget.type === "materials") {
+        const group = materials.named.find(item => item.id === widget.id);
+        return group && <PlacedStudyResources resources={group.resources} title={group.title} />;
+      }
       if (widget.type === "resource-library") {
         return <section class="study-widget"><a class="resource-all-link" href={resourcesUrl(quarterId)}>{widget.title} →</a></section>;
       }
@@ -132,7 +136,7 @@ const articleFor = {
         </section>
       );
     })}
-    <PlacedStudyResources resources={placedResources} />
+    <PlacedStudyResources resources={materials.general} />
     {otherAttachments.map(({ title, resources }) => (
       <section class="study-widget">
         <h3>{title}</h3>

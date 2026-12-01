@@ -14,6 +14,7 @@ const widgetTypes = [
   ["reavivados", "Reavivados"],
   ["friday-reading", "Lectura del viernes"],
   ["resource-library", "Biblioteca de recursos"],
+  ["materials", "Colección de materiales"],
   ["notice", "Aviso de texto"],
   ["link", "Enlace"],
 ];

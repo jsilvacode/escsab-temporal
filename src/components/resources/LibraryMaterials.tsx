@@ -1,9 +1,10 @@
+import type { LibraryCollection } from "@app-types/lesson";
 import type { Resource } from "@app-types/resource";
 import { libraryGroups } from "@lib/resourcePlacements";
 import { ResourceCard } from "./ResourceCard";
 
-export function LibraryMaterials({ resources }: { resources: Resource[] }) {
-  const groups = libraryGroups(resources);
+export function LibraryMaterials({ resources, collections }: { resources: Resource[]; collections?: LibraryCollection[] }) {
+  const groups = libraryGroups(resources, collections);
   const count = groups.reduce((total, group) => total + group.resources.length, 0);
   return (
     <>

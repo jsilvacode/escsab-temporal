@@ -23,7 +23,7 @@ const { quarter, pageUrl = resourcesUrl(Astro.props.quarter.id) } = Astro.props;
       image={quarter.id === "2026-q4" ? quarter.coverImage ?? quarter.introduction?.image : "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1600&q=80"}
     />
 
-    <LibraryMaterials resources={getAllResources(quarter.id)} />
+    <LibraryMaterials resources={getAllResources(quarter.id)} collections={quarter.libraryCollections} />
   </div>
   <ArticleModal client:load />
 </BaseLayout>

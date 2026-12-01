@@ -1,10 +1,12 @@
 import { lookup } from "node:dns/promises";
 import { request } from "node:https";
 import { BlockList, isIP } from "node:net";
+import { validateImportUrl } from "./source-url.mjs";
+
+export { validateImportUrl } from "./source-url.mjs";
 
 const MAX_REDIRECTS = 3;
 const TOTAL_TIMEOUT_MS = 15_000;
-const MAX_URL_LENGTH = 2048;
 
 const privateV4 = new BlockList();
 for (const [address, prefix] of [
@@ -31,29 +33,6 @@ export function isPublicAddress(address) {
   if (family === 4) return !privateV4.check(address, "ipv4");
   if (family === 6) return globalV6.check(address, "ipv6") && !reservedV6.check(address, "ipv6");
   return false;
-}
-
-export function validateImportUrl(value, allowedHosts = []) {
-  if (typeof value !== "string" || value.length > MAX_URL_LENGTH) {
-    throw new Error("Ingresa una URL HTTPS válida.");
-  }
-  let url;
-  try {
-    url = new URL(value);
-  } catch {
-    throw new Error("Ingresa una URL HTTPS válida.");
-  }
-  const { hostname } = url;
-  if (url.protocol !== "https:" || url.username || url.password || url.port) {
-    throw new Error("Usa HTTPS sin credenciales ni puertos personalizados.");
-  }
-  if (isIP(hostname.replace(/^\[|\]$/g, "")) || !hostname.includes(".") || hostname.endsWith(".")) {
-    throw new Error("Las fuentes requieren un dominio público autorizado.");
-  }
-  const hosts = new Set(Array.from(allowedHosts, host => String(host).trim().toLowerCase()));
-  if (!hosts.has(hostname)) throw new Error(`Fuente no autorizada: ${hostname}.`);
-  url.hash = "";
-  return url;
 }
 
 async function resolvePublicAddress(hostname, signal, resolveAddress) {

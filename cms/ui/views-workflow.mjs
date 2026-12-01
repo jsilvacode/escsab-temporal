@@ -1,3 +1,5 @@
+import { openContextImport } from "./context-import.mjs";
+import { reviewSourcesPanel } from "./review-sources.mjs";
 import {
   actionLink, area, bindForm, button, card, checkbox, confirmDialog, el, empty, feedback, field, formattedDate, input,
   readingPreview, referencesList, roleLabel, select, setFeedback, status, table,
@@ -104,6 +106,15 @@ export function importView(ctx) {
         await loadJobs();
         messages.replaceChildren(feedback("El análisis sigue en curso. Puedes consultar su estado en el historial.", "warn"));
         return;
+      }
+      if (ctx.capabilities.browser && ["lesson", "introduction"].includes(selection.element)) {
+        const quarter = ctx.currentDraft().snapshot.quarters[selection.quarterId];
+        const lesson = quarter?.lessons.find(item => item.id === selection.lessonId);
+        if (quarter) {
+          messages.replaceChildren();
+          await openContextImport(ctx, quarter, lesson, { analyzed: completed });
+          return;
+        }
       }
       const automatic = automaticImportAssignments(completed, selection, ctx.draft.snapshot);
       if (automatic.ready) {
@@ -631,7 +642,9 @@ function browserPublication(ctx) {
     if (testSite && !ids.length) return;
     const selection = pieces.filter(piece => ids.includes(piece.id));
     const activation = ids.includes("vigencia");
-    const summary = selection.map(piece => piece.label).join(" · ");
+    const widgets = [...new Set(selection.flatMap(piece => piece.dependentWidgets ?? []))];
+    const summary = selection.map(piece => piece.label).join(" · ") +
+      (widgets.length && !ids.includes("site") ? ". Se añadirán sus widgets: " + widgets.join(", ") : "");
     if (testSite && !await confirmDialog("Publicar selección en pruebas",
       activation ? summary + ". Esta selección incluye el cambio de vigencia." : summary + ".", "Publicar")) return;
     await ctx.publish(ids);
@@ -658,6 +671,7 @@ function browserPublication(ctx) {
     review.append(el("li", { class: "publication-piece" },
       piece.quarterTitle ? el("small", { class: "muted" }, piece.quarterTitle) : null,
       makeChoice(piece),
+      piece.dependentWidgets?.length ? el("small", { class: "muted" }, "Incluye los widgets " + piece.dependentWidgets.join(", ")) : null,
       days.length ? el("details", {}, el("summary", {}, "Elegir días por separado"), days.map(makeChoice)) : null));
   }
   const body = el("div", { class: "stack" },
@@ -946,22 +960,25 @@ function browserSources(ctx) {
   const lesson = quarter?.lessons.find(item => item.id === target.lesson.value);
   const day = lesson?.days.find(item => item.id === target.day.value);
   const type = ctx.selection.sourceType ?? "lesson";
-  watchCatalog(ctx, target, () => ({ sourceReadingId: undefined, readingDate: undefined }));
+  watchCatalog(ctx, target, () => ({ sourceReadingId: undefined, readingDate: undefined, reviewSourceId: undefined, proposedReading: undefined }));
   const tabs = el("nav", { class: "row source-tabs", "aria-label": "Tipos de fuente" }, sourceSections.map(([key, label]) =>
     button(label, { appearance: key === type ? "small" : "small secondary", "aria-pressed": String(key === type),
       onClick: async () => {
         if (key === type) return;
         if (document.querySelector("form[data-cms-dirty='true']") &&
           !await confirmDialog("Cambiar tipo de fuente", "Hay datos sin guardar en el formulario abierto.", "Continuar")) return;
-        Object.assign(ctx.selection, target.selection(), { sourceType: key, sourceReadingId: undefined, readingDate: undefined });
+        Object.assign(ctx.selection, target.selection(), { sourceType: key, sourceReadingId: undefined, readingDate: undefined, reviewSourceId: undefined, proposedReading: undefined });
         ctx.render();
         document.querySelector('.source-tabs [aria-pressed="true"]')?.focus();
       },
     })));
   let content = empty("Selecciona un trimestre o crea uno desde Años y trimestres.");
   if (quarter && lesson && day) {
-    if (type === "lesson") content = lessonSource(ctx, target, day);
-    else if (type === "reading") content = supplementalSources(ctx, quarter, lesson);
+    if (type === "lesson" || type === "reading") {
+      const review = reviewSourcesPanel(ctx, quarter, type, candidate =>
+        useSourceCandidate(ctx, quarter, target, type, candidate));
+      content = [review, type === "lesson" ? lessonSource(ctx, quarter, lesson, day) : supplementalSources(ctx, quarter, lesson)];
+    }
     else if (type === "audio" || type === "ppt") content = mediaSources(ctx, target, quarter, lesson, day, type);
     else if (type === "extra") content = readings(ctx, quarter, day.date);
     else content = card("Biblioteca y adjuntos", actionLink("Gestionar recursos", "#recursos"));
@@ -969,12 +986,67 @@ function browserSources(ctx) {
   return ctx.page("Fuentes", "", el("div", { class: "stack" }, card("Elegir destino", target.node), tabs, content));
 }
 
+function chooseAttachmentTarget(ctx, quarter, target, url) {
+  const initial = target.selection();
+  const kind = select("kind", [["intro", "Introducción"], ["week", "Lección completa"], ["day", "Un día"]], "week");
+  const lesson = select("lesson", quarter.lessons.map(item => [item.id, lessonLabel(item)]), initial.lessonId);
+  const day = select("day", [], "");
+  const lessonField = field("Lección", lesson);
+  const dayField = field("Día", day);
+  const sync = () => {
+    const current = quarter.lessons.find(item => item.id === lesson.value);
+    const preferred = day.value || initial.dayId;
+    day.replaceChildren(...current.days.map(item => el("option", { value: item.id }, item.dayName)));
+    if (current.days.some(item => item.id === preferred)) day.value = preferred;
+    lessonField.hidden = kind.value === "intro";
+    dayField.hidden = kind.value !== "day";
+  };
+  for (const control of [kind, lesson]) control.addEventListener("change", sync);
+  sync();
+  const dialog = el("dialog", { "aria-labelledby": "document-destination-title" },
+    el("header", { class: "dialog-head" }, el("h2", { id: "document-destination-title" }, "Elegir dónde incorporar el documento")),
+    el("div", { class: "dialog-inner stack" }, field("Ficha", kind), lessonField, dayField, el("div", { class: "row row-end" },
+      button("Cancelar", { appearance: "secondary", onClick: () => dialog.close() }),
+      button("Continuar", { onClick: () => {
+        const found = kind.value === "intro" ? undefined : quarter.lessons.find(item => item.id === lesson.value);
+        const selectedDay = kind.value === "day" ? found?.days.find(item => item.id === day.value) : undefined;
+        dialog.close();
+        void openContextImport(ctx, quarter, found, { originUrl: url, day: selectedDay, fromSources: true });
+      } }))));
+  dialog.addEventListener("close", () => dialog.remove(), { once: true });
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+function useSourceCandidate(ctx, quarter, target, type, candidate) {
+  const lesson = quarter.lessons.find(item => item.id === candidate.lessonId);
+  if (type === "reading") {
+    Object.assign(ctx.selection, target.selection(), {
+      sourceReadingId: "", proposedReading: {
+        role: "general-reading", type: ["pdf", "document"].includes(candidate.kind) ? "pdf" : "article",
+        title: candidate.title, url: candidate.url, lessonNumber: lesson?.number, dayId: candidate.dayId,
+        placements: [{ surface: "library" }, ...(lesson ? [{ surface: "study", lessonNumber: lesson.number,
+          ...(candidate.dayId && { dayId: candidate.dayId }) }] : [])],
+      },
+    });
+    ctx.render();
+    document.getElementById("resource-editor")?.scrollIntoView({ block: "start" });
+    return;
+  }
+  if (candidate.target === "introduction" || lesson) {
+    const day = lesson?.days.find(item => item.id === candidate.dayId);
+    void openContextImport(ctx, quarter, lesson, { originUrl: candidate.url, day, fromSources: true });
+  } else {
+    chooseAttachmentTarget(ctx, quarter, target, candidate.url);
+  }
+}
+
 function sourceLink(address, label = "Abrir fuente") {
   return typeof address === "string" && /^https:\/\//.test(address)
     ? actionLink(label, address, "small secondary", { target: "_blank", rel: "noopener noreferrer" }) : null;
 }
 
-function lessonSource(ctx, target, day) {
+function lessonSource(ctx, quarter, lesson, day) {
   const origin = day.contentSource;
   const address = origin?.url ?? origin?.originUrl;
   return card("Fuentes de la lección", el("div", { class: "stack-compact" },
@@ -982,8 +1054,7 @@ function lessonSource(ctx, target, day) {
       origin.location ? " · " + origin.location : "") : empty("Esta lectura del catálogo no tiene un origen individual registrado."),
     el("div", { class: "row" }, sourceLink(address),
       ctx.canEdit ? button("Cambiar la fuente de la lectura", { onClick: () => {
-        Object.assign(ctx.selection, target.selection(), { importUrl: "", importLevel: "day" });
-        ctx.navigate("importar");
+        void openContextImport(ctx, quarter, lesson, { day, fromSources: true });
       } }) : null),
     ctx.canEdit ? el("p", { class: "small muted" }, "Puedes usar un enlace, PDF, HTML, Markdown o texto.") : null),
   { caption: day.dayName + " · " + day.title });
@@ -1002,12 +1073,14 @@ function supplementalSources(ctx, quarter, lesson) {
       return;
     }
     ctx.selection.sourceReadingId = choice.value;
+    ctx.selection.proposedReading = undefined;
     ctx.render();
   });
   return el("div", { class: "stack" }, card("Lecturas complementarias", el("div", { class: "stack-compact" },
     field("Elegir lectura", choice), sourceLink(current?.source?.originUrl ?? current?.source?.url))),
     ctx.canEdit ? resourceForm(ctx, quarter, { current, title: current ? "Editar fuente de lectura" : "Agregar lectura complementaria",
-      initial: { role: "general-reading", type: "article", lessonNumber: lesson.number } }) : null);
+      initial: ctx.selection.proposedReading ?? { role: "general-reading", type: "article", lessonNumber: lesson.number },
+      afterSave: current ? undefined : { sourceReadingId: undefined, proposedReading: undefined } }) : null);
 }
 
 function mediaSources(ctx, target, quarter, lesson, day, type) {
@@ -1019,31 +1092,54 @@ function mediaSources(ctx, target, quarter, lesson, day, type) {
   const title = audio ? "Audio del día" : "Presentación de la semana";
   const automation = quarter.resourceAutomation ?? {};
   const historical = audio ? automation.audioDiscovery : automation.presentationDiscovery;
-  const configured = automation.sourceIndexes?.[type]?.url ?? "";
-  const mode = select("reviewMode", [["automatic", "Automática"], ["manual", "Manual"]], automation.sourceIndexes?.[type]?.mode ?? "automatic",
+  const configured = automation.sourceIndexes?.[type];
+  const mode = select("reviewMode", [["manual", "Solo cuando yo lo pida"], ["automatic", "Buscar periódicamente"]],
+    configured?.mode ?? (configured ? "automatic" : "manual"),
     { disabled: !ctx.canEdit });
-  const url = input("indexUrl", configured || historical?.indexUrl || "", { type: "url", placeholder: "https://…", readonly: !ctx.canEdit });
+  const url = input("indexUrl", configured?.url ?? historical?.indexUrl ?? "", { type: "url", placeholder: "https://…", readonly: !ctx.canEdit });
+  const hosts = input("hosts", configured?.extraHosts?.join(", "), { disabled: !ctx.canEdit });
   const result = el("div", { "aria-live": "polite" });
-  const review = ctx.capabilities.sandbox && configured && ctx.canEdit ? messageButton("Revisar ahora", async () => {
-    if (url.value.trim() !== configured || mode.value !== (automation.sourceIndexes?.[type]?.mode ?? "automatic")) {
-      throw new Error("Guarda la fuente y publícala en la copia antes de revisarla.");
-    }
+  const path = "media-source/" + quarter.id + "/" + type;
+  async function showChecks() {
+    const { history } = await ctx.draftRequest(path);
+    const checks = history.filter(item => item.url === configured.url);
+    if (!result.isConnected || !checks.length) return;
+    const [last, ...earlier] = checks;
+    const added = last.incorporated.length;
+    result.replaceChildren(el("p", { class: "small muted" }, "Última revisión manual · " + formattedDate(last.at)),
+      feedback(added ? "Se guardaron " + added + " material(es) en el borrador." : "La revisión terminó sin materiales nuevos.",
+        added ? "success" : "info", [...last.incorporated, ...last.messages]),
+      earlier.length ? el("details", { class: "disclosure" }, el("summary", {}, "Revisiones anteriores"),
+        el("ul", { class: "list" }, earlier.map(item => el("li", {}, formattedDate(item.at) + " · " + item.incorporated.length + " incorporados")))) : null);
+  }
+  const review = configured && ctx.canEdit ? messageButton("Comprobar ahora", async () => {
+    if (document.querySelector("form[data-cms-dirty='true']")) throw new Error("Guarda los cambios del formulario antes de comprobar la fuente.");
     result.replaceChildren(feedback("Buscando materiales en la fuente…"));
-    const outcome = await ctx.request("source/scan", { method: "POST", data: { quarterId: quarter.id, type, url: configured } });
-    if (outcome.changed) {
-      await ctx.refresh();
-      ctx.notify("Se incorporaron materiales a la copia local.");
-    } else {
-      result.replaceChildren(feedback("La revisión terminó sin materiales nuevos.", "info", outcome.messages));
-    }
+    try {
+      const outcome = await ctx.draftRequest(path, { method: "POST" });
+      await ctx.refreshDraft(result.isConnected, outcome.draft);
+    } catch (error) { setFeedback(result, error); }
   }, { appearance: "small secondary" }) : null;
+  const remove = configured && ctx.canEdit ? messageButton("Retirar fuente", async () => {
+    if (!await confirmDialog("Retirar fuente", "Se retirará esta fuente al publicar. Los materiales guardados se conservan.", "Retirar")) return;
+    await ctx.change("resource.index", { quarterId: quarter.id, type, url: "" }, "Fuente retirada del borrador.", { selection: target.selection() });
+  }, { appearance: "quiet small" }) : null;
+  if (configured) queueMicrotask(() => showChecks().catch(error => { if (result.isConnected) setFeedback(result, error); }));
   const form = bindForm(el("form", { class: "stack-compact" },
     field("Página o repositorio del trimestre", url),
-    field("Forma de revisión", mode, { help: "Automática incorpora archivos identificables cuando aparecen. Manual mantiene la fuente para revisarla cuando decidas." }),
-    !configured && historical?.urlTemplates ? el("p", { class: "small muted" }, "Este trimestre tiene un patrón de audios configurado.") : null,
-    el("div", { class: "row" }, ctx.canEdit ? button("Guardar fuente", { type: "submit", appearance: "secondary" }) : null, review), result),
-  async data => ctx.change("resource.index", { quarterId: quarter.id, type, url: data.get("indexUrl"), mode: data.get("reviewMode") },
-    "Fuente guardada. Se aplicará al publicar.", { selection: target.selection() }));
+    field("Forma de revisión", mode, { help: "La revisión periódica incorpora archivos identificados con certeza después de publicar esta fuente. Los elegidos por el editor se conservan." }),
+    el("details", { class: "disclosure" }, el("summary", {}, "Dominios adicionales"),
+      field("Dominios de los archivos", hosts, { help: "Si la fuente enlaza archivos en otro dominio, indica cuáles, separados por comas." })),
+    !configured && historical ? el("p", { class: "small muted" }, "Este trimestre conserva su configuración histórica.") : null,
+    el("div", { class: "row" }, ctx.canEdit ? button("Guardar fuente", { type: "submit", appearance: "secondary" }) : null, review, remove),
+    configured && (configured.mode ?? "automatic") === "automatic" ? el("p", { class: "small muted" }, ctx.capabilities.sandbox
+      ? "La copia local comprueba semanalmente las fuentes publicadas."
+      : "GitHub comprueba las fuentes publicadas tres veces por semana.") : null, result),
+  async data => ctx.change("resource.index", {
+    quarterId: quarter.id, type, url: data.get("indexUrl"), mode: data.get("reviewMode"),
+    extraHosts: String(data.get("hosts") ?? "").split(",").map(host => host.trim()).filter(Boolean),
+  }, data.get("reviewMode") === "automatic" ? "Fuente guardada. La revisión periódica se activa al publicar."
+    : "Fuente guardada. Ya puedes comprobarla.", { selection: target.selection() }));
   return el("div", { class: "stack" }, card(title, el("div", { class: "stack-compact" },
     el("p", {}, audio ? day.dayName + " · " + lessonLabel(lesson) : lessonLabel(lesson)),
     sourceLink(existing, "Abrir origen actual"),

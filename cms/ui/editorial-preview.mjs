@@ -6,7 +6,7 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
   const source = draft?.snapshot.quarters[quarterId];
   if (!source) return;
   const quarter = structuredClone(source);
-  const site = section === "apariencia" ? draft.snapshot.site : undefined;
+  const site = draft.snapshot.site;
   const objectUrls = [];
   const attach = async (target, key, asset) => {
     if (!asset) return;

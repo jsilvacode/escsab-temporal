@@ -1,7 +1,7 @@
 import { SiteBrand } from "@components/layout/SiteBrand";
 import { SidebarBanners } from "@components/layout/SidebarBanners";
 import { defaultSidebarBanners, siteBrand } from "@data/siteAppearance.mjs";
-import { siteThemeStyle, type SiteConfig } from "@data/siteConfig";
+import { siteConfig, siteThemeStyle, type SiteConfig } from "@data/siteConfig";
 import { useEffect, useState } from "react";
 import { AudioPlayer } from "@components/audio/AudioPlayer";
 import { ReaderHero } from "@components/layout/ReaderHero";
@@ -9,7 +9,7 @@ import { DailyReading } from "@components/lesson/DailyReading";
 import { ReaderLessonCard } from "@components/lesson/ReaderLessonCard";
 import { LibraryMaterials } from "@components/resources/LibraryMaterials";
 import { PlacedStudyResources } from "@components/resources/PlacedStudyResources";
-import { legacyLessonResource, placedStudyResources, quarterResourceList, readingAudio } from "@lib/resourcePlacements";
+import { legacyLessonResource, quarterResourceList, readingAudio, studyMaterialGroups } from "@lib/resourcePlacements";
 import { ArticleModal } from "@components/resources/ArticleModal";
 import { introReaderImage, QuarterIntroduction } from "./QuarterIntroduction";
 import { formatReadingDate, lessonEyebrow } from "@lib/readerLabels";
@@ -28,9 +28,9 @@ export function EditorialReader({ quarter, target, draftArticles, site }: Props)
   const materials = quarterResourceList(quarter);
   const friday = lesson && legacyLessonResource(materials, lesson.number, "friday-reading");
   const audio = lesson && day && readingAudio(materials, lesson.number, day);
-  const studyResources = lesson && day
-    ? placedStudyResources(materials, lesson.number, day.id).filter(resource => resource.role !== "daily-audio" || resource.url !== audio?.url)
-    : [];
+  const study = lesson && day
+    ? studyMaterialGroups(materials, (site ?? siteConfig).widgets, quarter.id, lesson.number, day)
+    : { named: [], general: [] };
   const library = resourcesUrl(quarter.id);
 
   useEffect(() => {
@@ -75,7 +75,7 @@ export function EditorialReader({ quarter, target, draftArticles, site }: Props)
     }}>
       {place.section === "biblioteca" ? <>
         <nav className="breadcrumb" aria-label="Trimestre"><a href={home}>{quarter.dateRange}</a><span>›</span><span>Biblioteca</span></nav>
-        <LibraryMaterials resources={materials} />
+        <LibraryMaterials resources={materials} collections={quarter.libraryCollections} />
       </> : lesson && day ? <>
         <ReaderHero variant="lesson" title={lesson.title} image={lesson.image} subtitle={lesson.summary} eyebrow={lessonEyebrow(lesson.number, lesson.endDate)} />
         <div className="daily-layout">
@@ -99,8 +99,9 @@ export function EditorialReader({ quarter, target, draftArticles, site }: Props)
             <DailyReading key={lesson.id + day.id} quarterId={quarter.id} lesson={lesson} day={day}
               previousDay={lesson.days[dayIndex - 1]} nextDay={lesson.days[dayIndex + 1]} fridayResource={friday} />
           </div>
-          {(studyResources.length > 0 || materials.length > 0) && <aside className="right-rail" aria-label="Material complementario">
-            <PlacedStudyResources resources={studyResources} />
+          {(study.general.length > 0 || study.named.length > 0 || materials.length > 0) && <aside className="right-rail" aria-label="Material complementario">
+            {study.named.map(group => <PlacedStudyResources key={group.id} title={group.title} resources={group.resources} />)}
+            <PlacedStudyResources resources={study.general} />
             <section className="study-widget"><a className="resource-all-link" href={library}>Biblioteca de recursos →</a></section>
           </aside>}
         </div>

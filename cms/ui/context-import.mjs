@@ -79,15 +79,16 @@ function repairDays(job, lesson, target, selected) {
   };
 }
 
-export async function openContextImport(ctx, quarter, lesson) {
+export async function openContextImport(ctx, quarter, lesson, { originUrl, day, fromSources = false, analyzed } = {}) {
   if (!await ctx.saveEditing()) return;
   const target = {
-    year: quarter.year, quarterId: quarter.id, level: lesson ? "week" : "quarter",
-    element: lesson ? "lesson" : "introduction", ...(lesson && { lessonId: lesson.id }),
+    year: quarter.year, quarterId: quarter.id, level: day ? "day" : lesson ? "week" : "quarter",
+    element: day ? "day" : lesson ? "lesson" : "introduction",
+    ...(lesson && { lessonId: lesson.id }), ...(day && { dayId: day.id }),
   };
-  const title = lesson ? "Importar lección " + lesson.number : "Importar introducción";
+  const title = day ? "Importar " + day.dayName.toLowerCase() : lesson ? "Importar lección " + lesson.number : "Importar introducción";
   const originalFocus = document.activeElement;
-  const method = select("source", [["file", "Adjuntar archivo"], ["url", "Pegar una dirección web"], ["text", "Pegar texto"]], "file");
+  const method = select("source", [["file", "Adjuntar archivo"], ["url", "Pegar una dirección web"], ["text", "Pegar texto"]], originUrl ? "url" : "file");
   const file = input("files", "", { type: "file", accept: ".html,.htm,.md,.markdown,.txt,.pdf", required: true });
   const attachedImages = input("readingImages", "", { type: "file", multiple: true, accept: ".png,.jpg,.jpeg,.gif,.webp" });
   const attachedImagesDetails = el("details", { class: "disclosure", hidden: true },
@@ -95,7 +96,7 @@ export async function openContextImport(ctx, quarter, lesson) {
     field("Archivos de imagen", attachedImages, {
       help: "Elige imágenes con el mismo nombre que en el HTML. También puedes adjuntarlas después desde la ficha.",
     }));
-  const url = input("urls", "", { type: "url", placeholder: "https://", disabled: true });
+  const url = input("urls", originUrl ?? "", { type: "url", placeholder: "https://", disabled: true });
   const text = area("text", "", { rows: 7, disabled: true });
   const controls = [
     ["file", file, field("Archivo", file, { help: "HTML, Markdown, PDF o texto." })],
@@ -156,10 +157,11 @@ export async function openContextImport(ctx, quarter, lesson) {
     const firstPending = reading?.days.find(day => day.readingImages?.some(image => !image.asset));
     const imagesPending = firstPending || !lesson && activeQuarter.introduction?.readingImages?.some(image => !image.asset);
     Object.assign(ctx.selection, { year: quarter.year, quarterId: quarter.id, section: lesson ? "lecciones" : "introduccion",
-      ...(lesson && { lessonId: lesson.id, dayId: firstPending?.id ?? assignments[0]?.dayId ?? "sabado" }) });
+      ...(lesson && { lessonId: lesson.id, dayId: day?.id ?? firstPending?.id ?? assignments[0]?.dayId ?? "sabado" }) });
     await ctx.refreshDraft(false, result);
     dialog.close();
-    ctx.render();
+    if (fromSources || analyzed) ctx.navigate("lecciones");
+    else ctx.render();
     const notice = lesson ? "Guardaste " + imported + (imported === 1 ? " día" : " días") + " en el borrador." : "Introducción guardada en este navegador.";
     ctx.notify(imagesPending ? notice + " Las imágenes pendientes se adjuntan desde la ficha." : notice);
   }
@@ -206,7 +208,7 @@ export async function openContextImport(ctx, quarter, lesson) {
           file.focus();
         } }),
         job.status !== "failed" && button("Revisión avanzada", { appearance: "quiet", onClick: () => {
-          Object.assign(ctx.selection, { ...target, jobId: job.id, importLevel: lesson ? "week" : "introduction" });
+          Object.assign(ctx.selection, { ...target, jobId: job.id, importLevel: day ? "day" : lesson ? "week" : "introduction" });
           dialog.close();
           ctx.navigate("importar");
         } }),
@@ -243,4 +245,13 @@ export async function openContextImport(ctx, quarter, lesson) {
   }, { once: true });
   document.body.append(dialog);
   dialog.showModal();
+  if (analyzed) {
+    const proposal = automaticImportAssignments(analyzed, target, ctx.currentDraft().snapshot);
+    try {
+      if (proposal.ready) await compare(analyzed, proposal.assignments);
+      else reviewIncomplete(analyzed, proposal);
+    } catch (error) {
+      resultArea.prepend(feedback(error.message, "error"));
+    }
+  }
 }

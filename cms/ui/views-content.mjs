@@ -631,8 +631,9 @@ export const quarterResources = quarterResourceList;
 export function resourcesView(ctx) {
   const target = catalogTarget(ctx, { lessons: false });
   const quarter = ctx.draft.snapshot.quarters[target.quarter.value];
-  watchCatalog(ctx, target, () => ({ resourceId: "", resourceNew: null, readingDate: "" }));
+  watchCatalog(ctx, target, () => ({ resourceId: "", resourceNew: null, readingDate: "", collectionFilter: "" }));
   const working = quarter ? [
+    libraryCollectionsView(ctx, quarter),
     resourcesTable(ctx, quarter),
     pendingMaterials(ctx, quarter),
     ctx.canEdit ? resourceForm(ctx, quarter, { destination: target.selection() }) : null,
@@ -642,20 +643,125 @@ export function resourcesView(ctx) {
     card("Trimestre", target.node), working));
 }
 
+function collectionOptions(quarter) {
+  return (quarter.libraryCollections ?? []).map(collection => [collection.id,
+    collection.name + (collection.visible === false ? " (oculta)" : "")]);
+}
+
+function libraryCollectionsView(ctx, quarter) {
+  const collections = quarter.libraryCollections ?? [];
+  if (!ctx.canEdit) {
+    const list = collections.length ? el("ol", { class: "list" }, collections.map(collection =>
+      el("li", { class: "row row-between" }, el("strong", {}, collection.name),
+        status(collection.visible === false ? "inactive" : "active", collection.visible === false ? "Oculta" : "Visible"))))
+      : empty("La biblioteca usa la agrupación habitual.");
+    return card("Colecciones de la biblioteca", list);
+  }
+
+  const rows = [];
+  const list = el("ol", { class: "layout-list", "aria-label": "Orden de las colecciones" });
+  const noCollections = empty("La biblioteca usa la agrupación habitual.");
+  const markChanged = () => list.dispatchEvent(new Event("change", { bubbles: true }));
+  const libraryCount = new Map();
+  for (const resource of quarterResources(quarter)) {
+    if (resource.collectionId) libraryCount.set(resource.collectionId, (libraryCount.get(resource.collectionId) ?? 0) + 1);
+  }
+
+  function renderRows() {
+    list.replaceChildren(...rows.map(row => row.node));
+    noCollections.hidden = rows.length > 0;
+    for (const [index, row] of rows.entries()) {
+      row.up.disabled = index === 0;
+      row.down.disabled = index === rows.length - 1;
+    }
+    add.disabled = rows.length >= 24;
+  }
+
+  function move(row, offset) {
+    const from = rows.indexOf(row);
+    const next = from + offset;
+    if (next < 0 || next >= rows.length) return;
+    [rows[from], rows[next]] = [rows[next], rows[from]];
+    renderRows();
+    const control = offset < 0 ? row.up : row.down;
+    (control.disabled ? row.name : control).focus();
+    markChanged();
+  }
+
+  function addRow(collection) {
+    const name = input("collection-name", collection.name, { required: true, maxlength: 80 });
+    const visible = checkbox("collection-visible", "Visible", collection.visible !== false);
+    const uses = libraryCount.get(collection.id) ?? 0;
+    const row = { id: collection.id, name, visible: visible.querySelector("input") };
+    row.up = button("↑", { appearance: "small secondary", "aria-label": "Subir colección", onClick: () => move(row, -1) });
+    row.down = button("↓", { appearance: "small secondary", "aria-label": "Bajar colección", onClick: () => move(row, 1) });
+    const remove = button("Quitar", { appearance: "small quiet", onClick: async () => {
+      if (uses && !await confirmDialog("Quitar colección",
+        "Sus materiales volverán a la agrupación habitual cuando guardes.", "Quitar colección")) return;
+      const index = rows.indexOf(row);
+      if (index === -1) return;
+      rows.splice(index, 1);
+      renderRows();
+      markChanged();
+      (rows[Math.min(index, rows.length - 1)]?.name ?? add).focus();
+    } });
+    row.node = el("li", { class: "layout-item" }, field("Nombre", name), visible,
+      el("span", { class: "muted small" }, uses + (uses === 1 ? " material" : " materiales")),
+      el("div", { class: "row" }, row.up, row.down, remove));
+    rows.push(row);
+    return row;
+  }
+
+  const add = button("Añadir colección", { appearance: "secondary small", lead: "plus", onClick: () => {
+    const row = addRow({ id: "coleccion-" + crypto.randomUUID().slice(0, 12), name: "", visible: true });
+    renderRows();
+    row.name.focus();
+    markChanged();
+  } });
+  collections.forEach(addRow);
+  renderRows();
+  const form = bindForm(el("form", { class: "stack-compact" }, list, noCollections,
+    el("div", { class: "row" }, add, button("Guardar colecciones", { type: "submit" }),
+      ctx.capabilities.browser ? button("Guardar y ver biblioteca", { type: "submit", name: "preview-collections", appearance: "secondary" }) : null)),
+  async (_data, _messages, event) => {
+    await ctx.change("library.collections", {
+      quarterId: quarter.id,
+      collections: rows.map(row => ({ id: row.id, name: row.name.value.trim(), visible: row.visible.checked })),
+    }, "Colecciones guardadas.");
+    if (event?.submitter?.name === "preview-collections") await showEditorialPreview(ctx, { quarterId: quarter.id, section: "biblioteca" });
+  });
+  return card("Colecciones de la biblioteca", form, { caption: "Elige el nombre, orden y visibilidad de cada grupo." });
+}
+
 function resourcesTable(ctx, quarter) {
   const list = quarterResources(quarter);
+  const collections = collectionOptions(quarter);
+  const byCollectionId = new Map(collections);
+  const collectionGroup = item => byCollectionId.has(item.collectionId) ? item.collectionId : "#habitual";
   const filter = select("filter", [["", "Todos los tipos"], ...resourceTypes], ctx.selection.resourceFilter ?? "");
+  const groups = [["", "Todas las colecciones"], ["#habitual", "Agrupación habitual"], ...collections];
+  const selectedGroup = groups.some(([id]) => id === ctx.selection.collectionFilter) ? ctx.selection.collectionFilter : "";
+  const collectionFilter = collections.length ? select("collectionFilter", groups, selectedGroup) : null;
+  const widgets = ctx.draft.snapshot.site?.widgets ?? [];
   filter.addEventListener("change", () => {
     ctx.selection.quarterId = quarter.id;
     ctx.selection.resourceFilter = filter.value;
     ctx.render();
     document.querySelector("select[name=filter]")?.focus();
   });
-  const rows = list.filter(item => !filter.value || item.type === filter.value)
+  collectionFilter?.addEventListener("change", () => {
+    ctx.selection.quarterId = quarter.id;
+    ctx.selection.collectionFilter = collectionFilter.value;
+    ctx.render();
+    document.querySelector("select[name=collectionFilter]")?.focus();
+  });
+  const rows = list.filter(item => (!filter.value || item.type === filter.value)
+    && (!collectionFilter?.value || collectionGroup(item) === collectionFilter.value))
     .map(item => [
       item.title,
       labelFrom(resourceTypes, item.type),
-      item.placements?.map(placementLabel).join(" · ") || (item.placements ? "Oculto" : "Ubicaciones habituales"),
+      inLibrary(item) ? byCollectionId.get(item.collectionId) ?? item.collection ?? "Habitual" : "—",
+      item.placements?.map(place => placementLabel(place, widgets)).join(" · ") || (item.placements ? "Oculto" : "Ubicaciones habituales"),
       !item.url || item.url === "#" ? status("pending") : status("ready", "Disponible"),
       ctx.canEdit ? button("Editar", { appearance: "small secondary", onClick: () => {
         ctx.selection.resourceId = item.id;
@@ -666,14 +772,14 @@ function resourcesTable(ctx, quarter) {
     ]);
   return card("Recursos", el("div", { class: "stack-compact" },
     el("div", { class: "row row-between" },
-      field("Filtro", filter),
+      el("div", { class: "row" }, field("Tipo", filter), collectionFilter ? field("Colección", collectionFilter) : null),
       ctx.canEdit ? button("Nuevo recurso", { appearance: "secondary", lead: "plus", onClick: () => {
         ctx.selection.resourceId = "";
         ctx.selection.resourceNew = null;
         ctx.render();
         document.getElementById("resource-editor")?.scrollIntoView({ block: "start" });
       } }) : null),
-    rows.length ? table(["Título", "Tipo", "Dónde aparece", "Estado", ""], rows, { label: "Recursos del trimestre" }) : empty("No hay recursos para este filtro.")),
+    rows.length ? table(["Título", "Tipo", "Colección", "Dónde aparece", "Estado", ""], rows, { label: "Recursos del trimestre" }) : empty("No hay recursos para este filtro.")),
   { caption: "Los audios y las presentaciones pueden quedar pendientes." });
 }
 
@@ -708,11 +814,13 @@ function pendingMaterials(ctx, quarter) {
     { caption: "Las lecciones pueden publicarse con estos espacios pendientes." });
 }
 
-function placementLabel(place) {
+function placementLabel(place, widgets = []) {
   if (place.surface === "library") return "Biblioteca";
-  if (!place.lessonNumber) return "Widget de todo el trimestre";
+  const widget = widgets.find(item => item.id === place.widgetId && item.type === "materials");
+  const label = place.widgetId ? widget?.title ?? "Widget no disponible" : "Material de estudio";
+  if (!place.lessonNumber) return label + " · Trimestre completo";
   const lesson = "Lección " + place.lessonNumber;
-  return place.dayId ? lesson + ", " + labelFrom(dayNames, place.dayId) : lesson + " completa";
+  return label + " · " + (place.dayId ? lesson + ", " + labelFrom(dayNames, place.dayId) : lesson + " completa");
 }
 
 function defaultPlacements(resource) {
@@ -726,8 +834,11 @@ function defaultPlacements(resource) {
   return ["general-attachment", "weekly-attachment"].includes(role) ? [...library, { surface: "study" }] : library;
 }
 
-function placementEditor(quarter, resource, selected, previewEnabled) {
-  const starting = selected?.placements ?? (resource.type ? defaultPlacements(resource) : [{ surface: "library" }]);
+function placementEditor(ctx, quarter, resource, selected) {
+  const previewEnabled = ctx.capabilities.browser;
+  const allWidgets = (ctx.draft.snapshot.site?.widgets ?? []).filter(item => item.type === "materials");
+  const availableWidgets = allWidgets.filter(item => !item.quarterId || item.quarterId === quarter.id);
+  const starting = resource.placements ?? (resource.type ? defaultPlacements(resource) : [{ surface: "library" }]);
   const libraryLabel = checkbox("place-library", "Biblioteca del trimestre", starting.some(place => place.surface === "library"));
   const widgetLabel = checkbox("place-study", "Widget de estudio", starting.some(place => place.surface === "study"));
   const library = libraryLabel.querySelector("input");
@@ -760,11 +871,13 @@ function placementEditor(quarter, resource, selected, previewEnabled) {
     add.disabled = locations.length >= 31;
     const places = current();
     summary.textContent = enabled
-      ? places.map(placementLabel).join(" · ") || "El material quedará oculto."
+      ? places.map(place => placementLabel(place, allWidgets)).join(" · ") || "El material quedará oculto."
       : "El recurso mantiene sus ubicaciones habituales.";
     libraryPreview.hidden = !previewEnabled || !(enabled ? library.checked : inLibrary(resource));
     for (const location of locations) {
-      location.control.hidden = !previewEnabled || !enabled || !widget.checked;
+      const inactive = !enabled || !widget.checked;
+      location.widgetChoice.disabled = inactive;
+      location.control.hidden = !previewEnabled || inactive;
       location.control.textContent = "Guardar y ver " + (location.value().dayId
         ? labelFrom(dayNames, location.value().dayId).toLowerCase()
         : location.value().lessonNumber ? "lección " + location.value().lessonNumber : "widget");
@@ -774,6 +887,10 @@ function placementEditor(quarter, resource, selected, previewEnabled) {
   function addLocation(place) {
     const scope = select("study-scope", [["quarter", "Todo el trimestre"], ["lesson", "Una lección"], ["day", "Solo un día"]],
       place.dayId ? "day" : place.lessonNumber ? "lesson" : "quarter");
+    const widgetChoice = select("study-widget", [], "");
+    let selectedWidget = place.widgetId ?? "";
+    const widgetDestination = field("Widget", widgetChoice);
+    const availability = el("p", { class: "small muted", hidden: true });
     const lessons = select("study-lesson", quarter.lessons.map(item => [item.number, lessonLabel(item)]),
       place.lessonNumber ?? quarter.lessons[0]?.number, { required: true });
     const days = select("study-day", [], "", { required: true });
@@ -788,6 +905,19 @@ function placementEditor(quarter, resource, selected, previewEnabled) {
       dayField.hidden = scope.value !== "day";
       lessons.disabled = lessonField.hidden;
       days.disabled = dayField.hidden;
+      const options = availableWidgets.filter(item => scope.value !== "day" || !item.dayId || item.dayId === days.value);
+      const unavailable = selectedWidget && !options.some(item => item.id === selectedWidget);
+      const rows = [["", "Material de estudio"], ...options.map(item => [item.id, item.title +
+        (item.dayId ? " · Solo " + labelFrom(dayNames, item.dayId) : "") + (item.enabled ? "" : " (oculto)")])];
+      if (unavailable) rows.push([selectedWidget, "Widget no disponible"]);
+      widgetChoice.replaceChildren(...rows.map(([value, title]) => el("option", { value }, title)));
+      widgetChoice.value = selectedWidget;
+      widgetDestination.hidden = options.length === 0 && !unavailable;
+      availability.hidden = !unavailable;
+      availability.textContent = "Esta ubicación se conserva. Elige otro widget para mostrar el material en ese destino.";
+      const original = (place.widgetId ?? "") === selectedWidget && (place.lessonNumber ?? null) ===
+        (scope.value === "quarter" ? null : Number(lessons.value)) && (place.dayId ?? "") === (scope.value === "day" ? days.value : "");
+      widgetChoice.setCustomValidity(unavailable && !original ? "Elige un widget disponible para ese destino." : "");
       refresh();
     };
     const remove = button("Quitar ubicación", { appearance: "quiet small", onClick: () => {
@@ -800,18 +930,20 @@ function placementEditor(quarter, resource, selected, previewEnabled) {
     } });
     const preview = button("Guardar y ver widget", { type: "submit", appearance: "small secondary" });
     const location = {
-      control: preview,
+      control: preview, widgetChoice,
       element: el("div", { class: "stack-compact" },
-        el("div", { class: "form-grid" }, field("Mostrar widget en", scope), lessonField, dayField),
-        el("div", { class: "row" }, preview, remove)),
+        el("div", { class: "form-grid" }, widgetDestination, field("Mostrar widget en", scope), lessonField, dayField),
+        availability, el("div", { class: "row" }, preview, remove)),
       value: () => ({
         surface: "study", ...(scope.value !== "quarter" && { lessonNumber: Number(lessons.value) }),
         ...(scope.value === "day" && { dayId: days.value }),
+        ...(selectedWidget && { widgetId: selectedWidget }),
       }),
     };
     locations.push(location);
     rows.append(location.element);
     for (const control of [scope, lessons, days]) control.addEventListener("change", sync);
+    widgetChoice.addEventListener("change", () => { selectedWidget = widgetChoice.value; sync(); });
     sync();
   }
 
@@ -834,7 +966,8 @@ function placementEditor(quarter, resource, selected, previewEnabled) {
       const place = locations.find(item => item.control === submitter)?.value();
       if (place) {
         const lesson = quarter.lessons.find(item => item.number === place?.lessonNumber) ?? quarter.lessons[0];
-        if (lesson) return { quarterId: quarter.id, lessonId: lesson.id, dayId: place?.dayId };
+        if (lesson) return { quarterId: quarter.id, lessonId: lesson.id,
+          dayId: place.dayId ?? allWidgets.find(widget => widget.id === place.widgetId)?.dayId };
       }
     },
   };
@@ -855,7 +988,17 @@ export function resourceForm(ctx, quarter, options = {}) {
   const dayField = field("Día", dSelect);
   const upload = input("file", "", { type: "file" });
   const url = input("url", resource.url === "#" ? "" : resource.url, { placeholder: "https://…" });
-  const locations = !options.fixedSlot && placementEditor(quarter, resource, selected, ctx.capabilities.browser);
+  const locations = !options.fixedSlot && placementEditor(ctx, quarter, resource, selected);
+  const availableCollections = collectionOptions(quarter);
+  const collection = select("collectionId", [["", "Agrupación habitual"], ...availableCollections], resource.collectionId ?? "");
+  const collectionField = field("Colección en biblioteca", collection);
+  collectionField.hidden = availableCollections.length === 0;
+  const legacyName = input("collection", resource.collection, { maxlength: 80 });
+  const legacyField = field(availableCollections.length ? "Nombre de agrupación habitual" : "Colección en biblioteca",
+    legacyName, { help: availableCollections.length ? "Opcional." : "Puedes crear y ordenar grupos desde Colecciones de la biblioteca." });
+  function syncCollection() { legacyField.hidden = legacyName.disabled = Boolean(collection.value); }
+  collection.addEventListener("change", syncCollection);
+  syncCollection();
   const sourceCheck = el("div", { "aria-live": "polite", hidden: true });
   const verify = ctx.capabilities.browser ? button("Comprobar enlace", { appearance: "small secondary", onClick: async event => {
     const control = event.currentTarget;
@@ -922,9 +1065,7 @@ export function resourceForm(ctx, quarter, options = {}) {
         field("Tipo", typeSelect), roleField, lessonField, dayField,
         field("Imagen del recurso", input("thumbnail", resource.thumbnail, { placeholder: "https://… o /images/…" })),
         field("Texto alternativo de la imagen", input("thumbnailAlt", resource.thumbnailAlt, { maxlength: 180 })),
-        field("Colección en biblioteca", input("collection", resource.collection, { maxlength: 80 }), {
-          help: "Escribe el nombre de una colección existente o nueva.",
-        }),
+        collectionField, legacyField,
       ],
       field("Dirección del recurso", url, { help: "Pega un enlace HTTPS o carga un archivo." }),
       field("O cargar archivo", upload),
@@ -974,13 +1115,14 @@ export function resourceForm(ctx, quarter, options = {}) {
     await ctx.change("resource.upsert", {
       quarterId: quarter.id, id: resource.id, type: typeSelect.value, role: roleSelect.value,
       title: data.get("title"), description: data.get("description"), credit: data.get("credit"),
-      url: address, assetId,
+      url: address, assetId, editorSelected: true,
       lessonNumber, dayId,
       ...(placements !== undefined && { placements }),
       ...(data.has("collection") && { collection: data.get("collection") }),
+      ...(data.has("collectionId") && { collectionId: data.get("collectionId") }),
       ...(data.has("thumbnail") && { thumbnail: data.get("thumbnail"), thumbnailAlt: data.get("thumbnailAlt") }),
     }, "Recurso guardado.", { selection: snapshot => ({
-      resourceNew: null, resourceId: resource.id ?? quarterResources(snapshot.quarters[quarter.id])
+      ...options.afterSave, resourceNew: null, resourceId: resource.id ?? quarterResources(snapshot.quarters[quarter.id])
         .find(item => !previousIds.has(item.id))?.id ?? "",
     }) });
     if (preview) await showEditorialPreview(ctx, preview);
@@ -995,7 +1137,9 @@ function removalButton(ctx, quarter, resource) {
   const label = optional ? "Dejar pendiente" : "Eliminar recurso";
   return button(label, { appearance: "danger", onClick: async event => {
     const control = event.currentTarget;
-    if (!await confirmDialog(label, "Se quitará «" + resource.title + "» de este borrador.", label)) return;
+    const destinations = resource.placements?.map(place => placementLabel(place, ctx.draft.snapshot.site?.widgets ?? []));
+    const impact = destinations?.length ? " Aparece en " + destinations.join(", ") + "." : "";
+    if (!await confirmDialog(label, "Se quitará «" + resource.title + "» de este borrador." + impact, label)) return;
     control.disabled = true;
     try {
       await ctx.change("resource.remove", { quarterId: quarter.id, id: resource.id },

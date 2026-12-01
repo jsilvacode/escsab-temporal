@@ -29,11 +29,11 @@ function StudyResource({ resource }: { resource: Resource }) {
   );
 }
 
-export function PlacedStudyResources({ resources }: { resources: Resource[] }) {
+export function PlacedStudyResources({ resources, title = "Material de estudio" }: { resources: Resource[]; title?: string }) {
   if (!resources.length) return null;
   return (
     <section className="study-widget">
-      <h3>Material de estudio</h3>
+      <h3>{title}</h3>
       <div className="resource-sidebar-list">
         {resources.map(resource => <StudyResource key={resource.id} resource={resource} />)}
       </div>

@@ -39,7 +39,7 @@ const palettes = ["clasica", "azul", "oliva"];
 const readingFonts = ["literata", "lora", "georgia"];
 const widgetTypes = [
   "weekly-presentation", "teacher-reading", "complementary-book", "reavivados",
-  "friday-reading", "resource-library", "notice", "link",
+  "friday-reading", "resource-library", "notice", "link", "materials",
 ];
 
 export class CatalogError extends Error {
@@ -603,26 +603,57 @@ function approvedSource(quarter, value) {
   return { kind: "url", url, provider: hostname, providerUrl: `https://${hostname}/` };
 }
 
-function resourcePlacements(quarter, value) {
+function setLibraryCollections(quarter, data) {
+  const ids = new Set();
+  const names = new Set();
+  quarter.libraryCollections = asArray(data, 24, "Las colecciones").map(value => {
+    const item = asObject(value, "La colección");
+    const id = asString(item.id, "El identificador de la colección", { max: 64 });
+    requireCondition(/^[a-z0-9][a-z0-9-]*$/.test(id) && !ids.has(id), "Cada colección necesita un identificador único.");
+    const name = asString(item.name, "El nombre de la colección", { max: 80 });
+    const normalized = name.normalize("NFC").toLocaleLowerCase("es");
+    requireCondition(!names.has(normalized), "Cada colección necesita un nombre distinto.");
+    ids.add(id);
+    names.add(normalized);
+    return { id, name, visible: item.visible === undefined ? true : asBoolean(item.visible, "La visibilidad") };
+  });
+  for (const resource of resourceList(quarter)) {
+    if (resource.collectionId && !ids.has(resource.collectionId)) delete resource.collectionId;
+  }
+}
+
+function matchesPlacement(first, second) {
+  return first.surface === second.surface && first.lessonNumber === second.lessonNumber &&
+    first.dayId === second.dayId && first.widgetId === second.widgetId;
+}
+
+function resourcePlacements(quarter, value, widgets, previous = []) {
   const placements = new Map();
   for (const item of asArray(value, 32, "Las ubicaciones")) {
     const place = asObject(item, "La ubicación");
     const surface = asOption(place.surface, ["library", "study"], "El lugar de publicación");
     const { lessonNumber, dayId } = place;
+    const widgetId = place.widgetId == null || place.widgetId === "" ? undefined
+      : asString(place.widgetId, "El widget", { max: 64 });
     if (surface === "library") {
-      requireCondition(lessonNumber == null && dayId == null, "La biblioteca reúne los materiales del trimestre.");
+      requireCondition(lessonNumber == null && dayId == null && !widgetId, "La biblioteca reúne los materiales del trimestre.");
     }
     const lesson = lessonNumber == null ? undefined : quarter.lessons.find(item => item.number === lessonNumber);
     requireCondition(lessonNumber == null || lesson, "La lección de una ubicación no existe.");
     requireCondition(dayId == null || lesson?.days.some(day => day.id === dayId),
       "El día elegido debe pertenecer a la lección de esa ubicación.");
-    const entry = { surface, ...(lesson && { lessonNumber }), ...(dayId != null && { dayId }) };
-    placements.set([surface, lessonNumber ?? "", dayId ?? ""].join("/"), entry);
+    const entry = { surface, ...(lesson && { lessonNumber }), ...(dayId != null && { dayId }), ...(widgetId && { widgetId }) };
+    if (widgetId) {
+      const widget = widgets.find(item => item.id === widgetId && item.type === "materials");
+      const valid = widget && (!widget.quarterId || widget.quarterId === quarter.id) && (!widget.dayId || !dayId || widget.dayId === dayId);
+      requireCondition(valid || previous.some(item => matchesPlacement(item, entry)), "Selecciona un widget de materiales disponible en ese destino.");
+    }
+    placements.set([surface, lessonNumber ?? "", dayId ?? "", widgetId ?? ""].join("/"), entry);
   }
   return [...placements.values()];
 }
 
-function upsertResource(quarter, data) {
+function upsertResource(quarter, data, widgets) {
   const { collection, resource: existing } = getResource(quarter, data.id);
   requireCondition(data.id == null || existing, "El recurso seleccionado no existe.");
   const role = data.role ?? existing?.role;
@@ -636,6 +667,12 @@ function upsertResource(quarter, data) {
     collection: ["El nombre de la colección", 80, true],
     thumbnailAlt: ["El texto alternativo de la imagen", 180, true],
   });
+  if (Object.hasOwn(data, "collectionId")) {
+    const id = asString(data.collectionId ?? "", "La colección", { max: 64, optional: true });
+    requireCondition(!id || quarter.libraryCollections?.some(collection => collection.id === id), "Selecciona una colección de este trimestre.");
+    if (id) next.collectionId = id;
+    else delete next.collectionId;
+  }
   if (Object.hasOwn(data, "thumbnail")) {
     const image = asLink(data.thumbnail, { optional: true, image: true, name: "La imagen del recurso" });
     if (image) next.thumbnail = image;
@@ -643,7 +680,7 @@ function upsertResource(quarter, data) {
   }
   if (Object.hasOwn(data, "placements")) {
     if (data.placements === null) delete next.placements;
-    else next.placements = resourcePlacements(quarter, data.placements);
+    else next.placements = resourcePlacements(quarter, data.placements, widgets, existing?.placements);
   }
   const lessonNumber = Object.hasOwn(data, "lessonNumber") ? data.lessonNumber : existing?.lessonNumber;
   const dayId = Object.hasOwn(data, "dayId") ? data.dayId : existing?.dayId;
@@ -693,7 +730,8 @@ function upsertResource(quarter, data) {
     }
     next.storage = "external";
     next.external = true;
-    next.source = { ...source, ...(credit ? { credit } : {}) };
+    next.source = { ...source, ...(credit ? { credit } : {}),
+      ...(data.editorSelected === true && ["daily-audio", "weekly-presentation"].includes(role) && { editorSelected: true }) };
     delete next.cmsManaged;
     delete next.checksum;
     delete next.sizeBytes;
@@ -870,6 +908,56 @@ function updateSite(snapshot, data) {
   }
 }
 
+function indexSourceAddress(quarter, address, extraHosts) {
+  const url = new URL(address);
+  requireCondition(![...url.searchParams.keys()].some(key => /(?:token|secret|password|credential|signature|authorization|api.?key)/i.test(key)),
+    "Usa una dirección pública que no lleve claves ni credenciales.");
+  url.hash = "";
+  allowResourceHost(quarter, url.hostname);
+  if (url.hostname === "github.com") {
+    allowResourceHost(quarter, "api.github.com");
+    allowResourceHost(quarter, "raw.githubusercontent.com");
+  }
+  for (const host of extraHosts) allowResourceHost(quarter, host);
+  return url.href;
+}
+
+function setReviewSource(quarter, data) {
+  const settings = quarter.resourceAutomation ??= { schemaVersion: 1, maxDownloadBytes: 50_000_000 };
+  const sources = settings.reviewSources ??= [];
+  const id = asString(data.id, "El identificador de la fuente", { max: 64 });
+  requireCondition(/^[a-z0-9][a-z0-9-]*$/.test(id), "El identificador de la fuente no es válido.");
+  const index = sources.findIndex(source => source.id === id);
+  if (data.remove === true) {
+    requireCondition(index >= 0, "Esta fuente ya no está configurada.");
+    sources.splice(index, 1);
+    if (settings.reviewSourceResults) delete settings.reviewSourceResults[id];
+    return;
+  }
+  requireCondition(index >= 0 || sources.length < 16, "Este trimestre admite hasta 16 fuentes de revisión de texto.");
+  const name = asString(data.name, "El nombre de la fuente", { max: 120 });
+  const type = asOption(data.type, ["lesson", "reading"], "El tipo de fuente");
+  const extraHosts = [...new Set(asArray(data.extraHosts ?? [], 8, "Los dominios adicionales").map(asHost))];
+  const url = indexSourceAddress(quarter, asLink(data.url, { local: false, name: "El enlace de la fuente" }), extraHosts);
+  const scopeInput = asObject(data.scope ?? {}, "El alcance de la fuente");
+  const scope = {};
+  if (scopeInput.lessonId) scope.lessonId = getLesson(quarter, scopeInput.lessonId).id;
+  if (scopeInput.dayId) {
+    requireCondition(scope.lessonId, "Elige la lección del día que se va a vigilar.");
+    scope.dayId = getDay(getLesson(quarter, scope.lessonId), scopeInput.dayId).id;
+  }
+  const mode = asOption(data.mode, ["manual", "automatic"], "La forma de revisión");
+  const enabled = data.enabled === undefined ? true : asBoolean(data.enabled, "La actividad de la fuente");
+  const next = { id, name, type, url, scope, mode, enabled, extraHosts };
+  const prior = sources[index];
+  if (prior && settings.reviewSourceResults && (
+    prior.url !== next.url || prior.type !== next.type || JSON.stringify(prior.scope) !== JSON.stringify(next.scope) ||
+    JSON.stringify(prior.extraHosts ?? []) !== JSON.stringify(extraHosts)
+  )) delete settings.reviewSourceResults[id];
+  if (prior) sources[index] = next;
+  else sources.push(next);
+}
+
 export function applyChange(snapshot, action, input, options = {}) {
   const data = asObject(input, "La edición");
   const next = structuredClone(snapshot);
@@ -917,7 +1005,9 @@ export function applyChange(snapshot, action, input, options = {}) {
     }
     case "reading-image.attach": attachReadingImage(quarter, data); break;
     case "reading.upsert": upsertReading(quarter, data); break;
-    case "resource.upsert": upsertResource(quarter, data); break;
+    case "library.collections": setLibraryCollections(quarter, data.collections); break;
+    case "resource.upsert": upsertResource(quarter, data, next.site.widgets ?? []); break;
+    case "resource.review-source": setReviewSource(quarter, data); break;
     case "resource.remove": removeResource(quarter, data.id); break;
     case "resource.host.allow": allowResourceHost(quarter, data.host); break;
     case "resource.index": {
@@ -926,14 +1016,9 @@ export function applyChange(snapshot, action, input, options = {}) {
       const settings = quarter.resourceAutomation ??= { schemaVersion: 1, maxDownloadBytes: 50_000_000 };
       const sources = settings.sourceIndexes ??= {};
       if (url) {
-        const host = new URL(url).hostname;
-        allowResourceHost(quarter, host);
-        if (host === "github.com") {
-          allowResourceHost(quarter, "api.github.com");
-          allowResourceHost(quarter, "raw.githubusercontent.com");
-        }
+        const extraHosts = [...new Set(asArray(data.extraHosts ?? sources[type]?.extraHosts ?? [], 8, "Los dominios adicionales").map(asHost))];
         const mode = data.mode === undefined ? sources[type]?.mode : asOption(data.mode, ["automatic", "manual"], "La forma de revisión");
-        sources[type] = { url, ...(mode && { mode }) };
+        sources[type] = { url: indexSourceAddress(quarter, url, extraHosts), ...(mode && { mode }), ...(extraHosts.length && { extraHosts }) };
       } else {
         delete sources[type];
       }

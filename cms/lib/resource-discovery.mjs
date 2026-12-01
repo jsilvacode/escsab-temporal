@@ -1,6 +1,7 @@
-import { posix } from "node:path";
+import { repositorySourceFiles } from "./github-source-index.mjs";
 import { parse } from "parse5";
-import { downloadImportSource, validateImportUrl } from "./ingest-remote.mjs";
+import { validateImportUrl } from "./source-url.mjs";
+import { isEditorialResource } from "./resource-media.mjs";
 
 const INDEX_SIZE = 2_000_000;
 const MAX_MEDIA_LINKS = 1000;
@@ -14,7 +15,7 @@ function plain(value) {
 }
 
 function filename(url) {
-  const name = posix.basename(url.pathname);
+  const name = url.pathname.split("/").filter(Boolean).at(-1) ?? "";
   try {
     return decodeURIComponent(name);
   } catch {
@@ -63,7 +64,7 @@ function slots(quarter, type) {
           ? "Lección " + lesson.number + " · " + day.dayName
           : "Presentación PPT · Lección " + lesson.number),
         credit: resource?.source?.credit ?? resource?.source?.provider ?? day?.audio?.narrator,
-        explicitManual: resource?.source?.kind === "manual" || url?.startsWith("/"),
+        explicitManual: isEditorialResource(resource) || url?.startsWith("/"),
         existing: url,
         date: day ? day.date : lesson.startDate,
       });
@@ -118,7 +119,7 @@ function readLabel(node, depth = 0) {
 }
 
 async function getLinks(url, type, {
-  allowedHosts, downloadSource = downloadImportSource, maxIndexBytes = INDEX_SIZE, permitDirect = true,
+  allowedHosts, downloadSource, maxIndexBytes = INDEX_SIZE, permitDirect = true,
 }) {
   const target = validateImportUrl(url, allowedHosts);
   if (target.hostname === "github.com" && permitDirect) {
@@ -137,26 +138,10 @@ async function getLinks(url, type, {
 }
 
 async function repositoryLinks(url, type, allowedHosts, download) {
-  const [owner, repo, tree, branch, ...folder] = url.pathname.split("/").filter(Boolean);
-  const part = /^[a-z0-9_.-]+$/i;
-  if (![owner, repo, ...(branch ? [branch, ...folder] : [])].every(segment =>
-    typeof segment === "string" && part.test(segment) && segment !== "." && segment !== "..") ||
-    tree && (tree !== "tree" || !branch)) {
-    throw new Error("Usa el enlace al repositorio público o a una carpeta en GitHub.");
-  }
-  const root = `https://api.github.com/repos/${owner}/${repo}`;
-  const get = async (path, maxBytes) => {
-    const response = await download(path, { allowedHosts, maxBytes });
-    return JSON.parse(new TextDecoder().decode(response.bytes));
-  };
-  const ref = branch || (await get(root, 60_000)).default_branch;
-  if (typeof ref !== "string" || !ref) throw new Error("El repositorio no tiene una rama pública.");
-  const { tree: files, truncated } = await get(`${root}/git/trees/${encodeURIComponent(ref)}?recursive=1`, INDEX_SIZE);
-  const prefix = folder.length ? folder.join("/") + "/" : "";
-  const media = files.filter(file => file.type === "blob" && file.path.startsWith(prefix) && FORMATS[type].test(file.path));
+  const { files, truncated } = await repositorySourceFiles(url, { allowedHosts, download, maxBytes: INDEX_SIZE });
+  const media = files.filter(file => FORMATS[type].test(file.path));
   const links = media.slice(0, MAX_MEDIA_LINKS).flatMap(file => {
-    const path = file.path.split("/").map(encodeURIComponent).join("/");
-    const raw = approvedUrl(`https://raw.githubusercontent.com/${owner}/${repo}/${encodeURIComponent(ref)}/${path}`, allowedHosts);
+    const raw = approvedUrl(file.url, allowedHosts);
     return raw ? [{ url: raw, label: file.path }] : [];
   });
   return { links, warnings: truncated || media.length > MAX_MEDIA_LINKS ? ["El repositorio supera el límite. Selecciona una carpeta del trimestre."] : [] };

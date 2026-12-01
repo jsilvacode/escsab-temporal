@@ -13,10 +13,10 @@ export type NavItem = {
 type Palette = "clasica" | "azul" | "oliva";
 type ReadingFont = "literata" | "lora" | "georgia";
 
-type SiteWidget = {
+export type SiteWidget = {
   id: string;
   type: "weekly-presentation" | "teacher-reading" | "complementary-book" | "reavivados"
-    | "friday-reading" | "resource-library" | "notice" | "link";
+    | "friday-reading" | "resource-library" | "notice" | "link" | "materials";
   title: string;
   enabled: boolean;
   placement?: "sidebar";

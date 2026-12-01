@@ -1,12 +1,15 @@
+import { discoverReviewSource } from "../lib/review-source-discovery.mjs";
 import { compareImport, importPieceKey, importVersion, restoreImportVersion } from "./import-review.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
 import { applyChange, chileDate, listQuarters, publicationIssues, resourceAssetUrls } from "../lib/catalog-model.mjs";
 import { adventechLessonUrls, lessonIndexLinks } from "../lib/ingest-text.mjs";
 import { assignImportedFragment, importDestination, referenceLabels } from "../lib/lesson-import.mjs";
-import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot, sameEditorialValue } from "../lib/publication-model.mjs";
+import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot, reviewSourceIdentity, sameEditorialValue } from "../lib/publication-model.mjs";
 import { pendingEditorialPieces, projectEditorialSelection, releasePages } from "../lib/editorial-selection.mjs";
+import { discoverResourceIndex } from "../lib/resource-discovery.mjs";
+import { inspectCandidate, resourceAt } from "../lib/resource-media.mjs";
 import { githubClient, repository } from "./github.mjs";
-import { analyzeSource, downloadSource, prepareAsset, publicSource, readingImageCapture } from "./import.mjs";
+import { analyzeSource, downloadSource, prepareAsset, publicSource, readingImageCapture, validateLocalAsset } from "./import.mjs";
 import { sandboxClient } from "./sandbox.mjs";
 import { digest, openVault } from "./vault.mjs";
 
@@ -349,15 +352,109 @@ async function checkPublication(state, sandbox, readDeployed, createGitHub, chec
   return saved(description(state));
 }
 
+function sourceReview(state, quarterId, sourceId) {
+  const quarter = state.draft.snapshot.quarters[quarterId];
+  const automation = quarter?.resourceAutomation;
+  const source = automation?.reviewSources?.find(item => item.id === sourceId);
+  if (!source) throw new Error("Selecciona una fuente guardada para este trimestre.");
+  const key = quarterId + "/" + sourceId;
+  const signature = reviewSourceIdentity(source);
+  const local = state.sourceReviews?.[key];
+  const record = local?.signature === signature ? local : { signature, history: [], reviewed: {} };
+  const scheduled = automation.reviewSourceResults?.[sourceId];
+  const automatic = scheduled?.sourceSignature === signature ? scheduled : undefined;
+  const manual = record.result;
+  const newest = !automatic || manual?.lastCheckedAt > automatic.lastCheckedAt ? manual : automatic;
+  const result = newest?.state === "pending" && automatic?.state === "ready"
+    ? { ...newest, candidates: automatic.candidates } : newest;
+  const candidates = (result?.candidates ?? []).map(candidate => ({
+    ...candidate, reviewed: Object.hasOwn(record.reviewed, candidate.url) &&
+      record.reviewed[candidate.url].checksum === (candidate.checksum ?? ""),
+  }));
+  return { quarter, source, key, signature, record, outcome: {
+    candidates, warnings: result?.warnings ?? [],
+    automaticAt: automatic?.lastCheckedAt, manualAt: manual?.lastCheckedAt,
+    history: record.history,
+  } };
+}
+
+function storeSourceReview(state, key, record) {
+  const reviews = { ...state.sourceReviews };
+  delete reviews[key];
+  reviews[key] = record;
+  state.sourceReviews = Object.fromEntries(Object.entries(reviews).slice(-140));
+}
+
+async function checkMediaSource(vault, quarterId, type, download) {
+  const key = quarterId + "/" + type;
+  const { quarter, source } = await vault.transact(state => {
+    requireEditing(state);
+    const quarter = state.draft.snapshot.quarters[quarterId];
+    const source = quarter?.resourceAutomation?.sourceIndexes?.[type];
+    if (!source?.url) throw new Error("Guarda el enlace de la fuente antes de revisarla.");
+    return value({ quarter, source });
+  });
+  const allowedHosts = quarter.resourceAutomation.allowedSourceHosts ?? [];
+  const findings = [];
+  const messages = [];
+  const validate = async (name, bytes) => ({ ...validateLocalAsset(name, bytes), sha256: await digest(bytes) });
+  try {
+    const discovered = await discoverResourceIndex({ url: source.url, quarter, type }, { allowedHosts, downloadSource: download });
+    messages.push(...discovered.warnings);
+    let budget = 64 * 1024 * 1024;
+    for (let offset = 0; offset < discovered.candidates.length; offset += 3) {
+      if (budget <= 0) {
+        messages.push("La revisión alcanzó su límite. Los demás archivos siguen disponibles para una nueva comprobación.");
+        break;
+      }
+      const group = await Promise.all(discovered.candidates.slice(offset, offset + 3).map(candidate =>
+        inspectCandidate(candidate, allowedHosts, download, resourceAt(quarter, candidate), validate)));
+      for (const result of group) {
+        if (result.state === "ready") { findings.push(result); budget -= result.asset.sizeBytes; }
+        else if (result.state !== "unchanged") messages.push(result.candidate.title + " · " + result.message);
+      }
+    }
+  } catch (error) { messages.push(error.message); }
+  return vault.transact(async state => {
+    requireEditing(state);
+    let snapshot = state.draft.snapshot;
+    const settings = snapshot.quarters[quarterId]?.resourceAutomation;
+    if (!sameEditorialValue(settings?.sourceIndexes?.[type], source) || !sameEditorialValue(settings?.allowedSourceHosts ?? [], allowedHosts)) {
+      throw new Error("La fuente cambió. Compruébala de nuevo desde su ficha.");
+    }
+    const incorporated = [];
+    for (const { candidate, bytes, asset, url } of findings) {
+      const existing = resourceAt(snapshot.quarters[quarterId], candidate);
+      if (!sameEditorialValue(existing, resourceAt(quarter, candidate))) {
+        messages.push(candidate.title + " · Se conservó una edición que se guardó durante la revisión.");
+        continue;
+      }
+      try {
+        const fields = { ...candidate, quarterId, id: existing?.id };
+        const updated = applyChange(snapshot, "resource.upsert", bytes ? { ...fields, asset, sourceUrl: url } : { ...fields, url });
+        if (bytes) await vault.putAsset(bytes, asset.sha256);
+        snapshot = updated;
+        incorporated.push(candidate.title);
+      } catch (error) { messages.push(candidate.title + " · " + error.message); }
+    }
+    const result = { url: source.url, at: iso(), incorporated, messages: messages.slice(0, 12) };
+    const history = state.mediaReviews?.[key] ?? [];
+    (state.mediaReviews ??= {})[key] = [result, ...history].slice(0, 8);
+    if (incorporated.length) changeDraft(state, snapshot, "resource.upsert", `${incorporated.length} material(es) desde una fuente`);
+    return saved({ ...result, draft: description(state) });
+  });
+}
+
 export async function createBrowserRequest({
   open = openVault, readDeployed = deployedCatalog, createGitHub = githubClient, checkPage = checkVisible,
+  readSource = downloadSource,
 } = {}) {
   const local = ["127.0.0.1", "localhost", "[::1]"].includes(location.hostname);
   const isSandbox = document.documentElement.hasAttribute("data-cms-sandbox");
   const isStaging = isSandbox || document.documentElement.hasAttribute("data-cms-staging");
   if (isSandbox && !local) throw new Error("La copia de pruebas debe abrirse en la dirección local de este equipo.");
   const sandbox = isSandbox ? sandboxClient() : null;
-  const download = sandbox?.download ?? downloadSource;
+  const download = sandbox?.download ?? readSource;
   const vault = await open();
   let lastSiteCheck = 0;
 
@@ -414,7 +511,50 @@ export async function createBrowserRequest({
       const source = await download(data.url);
       return { url: source.url.href, size: source.bytes.byteLength, contentType: source.contentType };
     }
-    if (sandbox && path === "source/scan" && method === "POST") return sandbox.review(data);
+    const mediaPath = /^drafts\/cambios\/media-source\/(\d{4}-q[1-4])\/(audio|ppt)$/.exec(path);
+    if (mediaPath) {
+      const [, quarterId, type] = mediaPath;
+      if (method === "POST") return checkMediaSource(vault, quarterId, type, download);
+      if (method === "GET") return vault.transact(state => value({ history: state.mediaReviews?.[quarterId + "/" + type] ?? [] }));
+    }
+    const reviewPath = /^drafts\/cambios\/review-source\/(\d{4}-q[1-4])\/([a-z0-9][a-z0-9-]{0,63})$/.exec(path);
+    if (reviewPath) {
+      const [, quarterId, sourceId] = reviewPath;
+      if (method === "GET") return vault.transact(state => value(sourceReview(state, quarterId, sourceId).outcome));
+      if (method === "POST" && data?.mark === true) {
+        return vault.transact(state => {
+          const current = sourceReview(state, quarterId, sourceId);
+          const candidate = current.outcome.candidates.find(item => item.url === data.url && (item.checksum ?? "") === (data.checksum ?? ""));
+          if (!candidate) throw new Error("El documento cambió. Actualiza los resultados antes de marcarlo.");
+          current.record.reviewed[candidate.url] = { checksum: candidate.checksum ?? "", at: iso() };
+          current.record.reviewed = Object.fromEntries(Object.entries(current.record.reviewed).slice(-180));
+          storeSourceReview(state, current.key, current.record);
+          return saved(sourceReview(state, quarterId, sourceId).outcome);
+        });
+      }
+      if (method === "POST") {
+        const initial = await vault.transact(state => value(sourceReview(state, quarterId, sourceId)));
+        if (initial.source.enabled === false) throw new Error("Reanuda la fuente para comprobarla.");
+        let result;
+        try {
+          result = await discoverReviewSource(initial.source, {
+            quarter: initial.quarter, allowedHosts: initial.quarter.resourceAutomation.allowedSourceHosts ?? [], download,
+          });
+        } catch (error) {
+          result = { state: "pending", candidates: [], warnings: [error.message] };
+        }
+        return vault.transact(state => {
+          const current = sourceReview(state, quarterId, sourceId);
+          if (current.signature !== initial.signature || current.source.enabled === false) throw new Error("La fuente cambió. Compruébala de nuevo desde su ficha.");
+          const lastCheckedAt = iso();
+          current.record.result = { ...result, lastCheckedAt };
+          current.record.history = [{ at: lastCheckedAt, candidates: result.candidates.length, state: result.state },
+            ...current.record.history].slice(0, 8);
+          storeSourceReview(state, current.key, current.record);
+          return saved(sourceReview(state, quarterId, sourceId).outcome);
+        });
+      }
+    }
     return vault.transact(async state => {
       state.staging = isStaging;
       let migrated = false;

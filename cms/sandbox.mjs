@@ -11,7 +11,7 @@ import { mergeEditorialSnapshot, publishableSnapshot } from "./lib/publication-m
 import { reverseEditorialPublication } from "./lib/editorial-selection.mjs";
 import { buildEditorialSite, sendPreviewFile, snapshotDigest } from "./lib/releases.mjs";
 import { sha256 } from "./lib/store.mjs";
-import { scanIndexes } from "./sync-indexes.mjs";
+import { editorialSourceRules, scanIndexes } from "./sync-indexes.mjs";
 
 const project = dirname(dirname(fileURLToPath(import.meta.url)));
 const revisionId = () => randomUUID();
@@ -113,7 +113,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
     const base = latest().snapshot;
     const messages = [];
     work = (async () => {
-      const { snapshot, files } = await scanIndexes(base, { ...options, download, report: text => messages.push(text) });
+      const { snapshot, files } = await scanIndexes(base, { ...options, download, now, report: text => messages.push(text) });
       const changed = snapshot !== base;
       if (changed) {
         const version = newVersion(snapshot, "Actualización de recursos");
@@ -137,9 +137,11 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
       return;
     }
     const live = latest().snapshot;
-    const automatic = live.registry.quarters.filter(quarter => quarter.status === "published").flatMap(({ id }) =>
+    const automatic = live.registry.quarters.filter(quarter => quarter.status !== "archived").flatMap(({ id }) =>
       Object.entries(live.quarters[id].resourceAutomation?.sourceIndexes ?? {})
         .filter(([, source]) => source.mode !== "manual").map(([kind, source]) => [id, kind, source.url]));
+    automatic.push(...editorialSourceRules(live).map(([quarter, source]) =>
+      [quarter.id, source.id, source.url, source.scope, source.extraHosts]));
     if (!automatic.length) return;
     const fingerprint = sha256(JSON.stringify(automatic));
     if (lastScan?.fingerprint === fingerprint && now().valueOf() - lastScan.at < 7 * 86_400_000) return;
@@ -186,13 +188,16 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
       requireCondition(request.method === "POST" && request.headers.origin === origin &&
         request.headers["x-cms-sandbox"] === "1", 403, "Abre esta operación desde el panel local.");
       if (path === "/admin/sandbox/source") {
-        const { source } = await readJson(request, 4096);
+        const { source, maxBytes, allowMissing, allowedHosts } = await readJson(request, 4096);
         let host;
         try { host = new URL(source).hostname; } catch { throw new HttpError(422, "Ingresa un enlace HTTPS válido."); }
         const allowed = new Set([host, ...Object.values(latest().snapshot.quarters)
           .flatMap(quarter => quarter.resourceAutomation?.allowedSourceHosts ?? [])]);
         try {
-          const result = await download(source, { allowedHosts: allowed, maxBytes: 32 * 1024 * 1024 });
+          const hosts = Array.isArray(allowedHosts) && allowedHosts.length <= 64 ? allowedHosts : allowed;
+          const limit = Number.isSafeInteger(maxBytes) && maxBytes > 0 ? Math.min(maxBytes, 32 * 1024 * 1024) : 32 * 1024 * 1024;
+          const result = await download(source, { allowedHosts: hosts, maxBytes: limit, allowMissing: allowMissing === true });
+          if (result.missing) return json(response, 200, { missing: true });
           response.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Disposition": "attachment",
             "X-CMS-Source-Type": encodeURIComponent(result.contentType), "X-CMS-Source-URL": encodeURIComponent(result.url.href) });
           response.end(result.bytes);

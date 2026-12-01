@@ -18,21 +18,25 @@ export function publicSource(value) {
   return url;
 }
 
-export async function downloadSource(value) {
+export async function downloadSource(value, { allowedHosts, allowMissing = false, maxBytes = MAX_IMPORT_BYTES } = {}) {
   const target = publicSource(value);
+  if (allowedHosts && !allowedHosts.includes(target.hostname)) throw new Error("Este dominio no está autorizado para la fuente.");
   let response;
   try {
-    response = await fetch(target, { credentials: "omit", referrerPolicy: "no-referrer", signal: AbortSignal.timeout(25_000) });
+    response = await fetch(target, { credentials: "omit", referrerPolicy: "no-referrer",
+      redirect: allowedHosts ? "error" : "follow", signal: AbortSignal.timeout(25_000) });
   } catch {
     throw new Error("No se pudo abrir el enlace desde el navegador. Guarda la página o el archivo y súbelo al panel.");
   }
+  if (allowMissing && [404, 410].includes(response.status)) return { missing: true, url: target };
   if (!response.ok) {
     throw new Error(`La fuente respondió con el código ${response.status}. Revisa el enlace o sube el archivo.`);
   }
   const url = publicSource(response.url);
   if (adventechPath(target)) assertAdventechUrl(url);
-  if (!response.body || Number(response.headers.get("Content-Length")) > MAX_IMPORT_BYTES) {
-    throw new Error("La fuente debe tener contenido y pesar hasta 24 MB.");
+  const limit = Math.min(maxBytes, MAX_ASSET_BYTES);
+  if (!response.body || Number(response.headers.get("Content-Length")) > limit) {
+    throw new Error("La fuente está vacía o supera el límite de descarga.");
   }
   const chunks = [];
   let size = 0;
@@ -42,7 +46,7 @@ export async function downloadSource(value) {
       const { done, value: chunk } = await reader.read();
       if (done) break;
       size += chunk.length;
-      if (size > MAX_IMPORT_BYTES) throw new Error("La fuente excede los 24 MB. Divide el documento.");
+      if (size > limit) throw new Error("La fuente supera el límite de descarga.");
       chunks.push(chunk);
     }
   } finally {
@@ -50,6 +54,10 @@ export async function downloadSource(value) {
   }
   const bytes = new Uint8Array(await new Blob(chunks).arrayBuffer());
   return { bytes, url, contentType: response.headers.get("Content-Type") ?? "" };
+}
+
+export function validateLocalAsset(name, bytes) {
+  return assetFormat(name, bytes, (data, max) => inflateSync(data, { out: new Uint8Array(max) }));
 }
 
 export async function analyzeSource(source, persistOriginal, captureImage) {
@@ -130,6 +138,6 @@ export async function prepareAsset(form, download = downloadSource) {
   if (form.get("asAttachment") === "true" || !/^\.(?:pdf|pptx|mp3|mp4|png|jpe?g|gif|webp)$/i.test(extensionOf(name))) {
     return { name, kind: "attachment", sizeBytes: bytes.length, bytes };
   }
-  const format = assetFormat(name, bytes, (data, max) => inflateSync(data, { out: new Uint8Array(max) }));
+  const format = validateLocalAsset(name, bytes);
   return { ...format, bytes };
 }

@@ -56,7 +56,10 @@ export type Lesson = {
   egwNotes?: string;
 };
 
+export type LibraryCollection = { id: string; name: string; visible: boolean };
+
 export type Quarter = {
+  libraryCollections?: LibraryCollection[];
   id: string;
   title: string;
   subtitle?: string;
