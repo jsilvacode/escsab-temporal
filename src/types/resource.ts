@@ -41,6 +41,10 @@ export type ResourceSource =
       credit?: string;
     };
 
+export type ResourcePlacement =
+  | { surface: "library" }
+  | { surface: "study"; lessonNumber?: number; dayId?: string };
+
 export type Resource = {
   id: string;
   type: ResourceType;
@@ -48,8 +52,11 @@ export type Resource = {
   description?: string;
   url: string;
   duration?: string;
+  placements?: ResourcePlacement[];
+  collection?: string;
   fileSize?: string;
   thumbnail?: string;
+  thumbnailAlt?: string;
   external?: boolean;
   role: ResourceRole;
   lessonNumber?: number;

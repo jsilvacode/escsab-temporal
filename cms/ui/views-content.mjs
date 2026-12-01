@@ -1,5 +1,6 @@
+import { inLibrary, quarterResourceList } from "../../src/lib/resourcePlacements.ts";
 import {
-  actionLink, area, bindForm, button, card, el, empty, field, input,
+  actionLink, area, bindForm, button, card, checkbox, el, empty, field, input,
   readingPreview, referencesList, select, setFeedback, status, table, confirmDialog,
 } from "./dom.mjs";
 import { showEditorialPreview } from "./editorial-preview.mjs";
@@ -562,23 +563,10 @@ const bookNames = [
 ];
 const labelFrom = (items, value) => items.find(([id]) => id === value)?.[1] ?? value;
 
-export function quarterResources(quarter) {
-  const resources = new Map();
-  function collect(items, fallbackLesson, fallbackDay) {
-    for (const item of items ?? []) {
-      resources.set(item.id, { ...item, lessonNumber: item.lessonNumber ?? fallbackLesson, dayId: item.dayId ?? fallbackDay });
-    }
-  }
-  collect(quarter.resources);
-  for (const lesson of quarter.lessons ?? []) {
-    collect(lesson.resources, lesson.number);
-    for (const day of lesson.days ?? []) collect(day.resources, lesson.number, day.id);
-  }
-  return [...resources.values()];
-}
+export const quarterResources = quarterResourceList;
 
 export function resourcesView(ctx) {
-  const target = catalogTarget(ctx, { lessons: true, days: true });
+  const target = catalogTarget(ctx, { lessons: false });
   const quarter = ctx.draft.snapshot.quarters[target.quarter.value];
   watchCatalog(ctx, target, () => ({ resourceId: "", resourceNew: null, readingDate: "" }));
   const working = quarter ? [
@@ -587,8 +575,8 @@ export function resourcesView(ctx) {
     ctx.canEdit ? resourceForm(ctx, quarter, { destination: target.selection() }) : null,
     readings(ctx, quarter),
   ] : empty("Crea un trimestre para organizar los recursos.");
-  return ctx.page("Biblioteca y lecturas", "Organiza recursos por trimestre, lección y día.", el("div", { class: "stack" },
-    card("Elegir destino", target.node), working));
+  return ctx.page("Biblioteca y recursos", "Elige dónde aparece cada material.", el("div", { class: "stack" },
+    card("Trimestre", target.node), working));
 }
 
 function resourcesTable(ctx, quarter) {
@@ -604,8 +592,7 @@ function resourcesTable(ctx, quarter) {
     .map(item => [
       item.title,
       labelFrom(resourceTypes, item.type),
-      labelFrom(resourceRoles, item.role),
-      item.lessonNumber ? [item.lessonNumber, item.dayId ? " · " + labelFrom(dayNames, item.dayId) : ""] : "Trimestre",
+      item.placements?.map(placementLabel).join(" · ") || (item.placements ? "Oculto" : "Ubicaciones habituales"),
       !item.url || item.url === "#" ? status("pending") : status("ready", "Disponible"),
       ctx.canEdit ? button("Editar", { appearance: "small secondary", onClick: () => {
         ctx.selection.resourceId = item.id;
@@ -623,7 +610,7 @@ function resourcesTable(ctx, quarter) {
         ctx.render();
         document.getElementById("resource-editor")?.scrollIntoView({ block: "start" });
       } }) : null),
-    rows.length ? table(["Título", "Tipo", "Función", "Asignación", "Estado", ""], rows, { label: "Recursos del trimestre" }) : empty("No hay recursos para este filtro.")),
+    rows.length ? table(["Título", "Tipo", "Dónde aparece", "Estado", ""], rows, { label: "Recursos del trimestre" }) : empty("No hay recursos para este filtro.")),
   { caption: "Los audios y las presentaciones pueden quedar pendientes." });
 }
 
@@ -658,6 +645,138 @@ function pendingMaterials(ctx, quarter) {
     { caption: "Las lecciones pueden publicarse con estos espacios pendientes." });
 }
 
+function placementLabel(place) {
+  if (place.surface === "library") return "Biblioteca";
+  if (!place.lessonNumber) return "Widget de todo el trimestre";
+  const lesson = "Lección " + place.lessonNumber;
+  return place.dayId ? lesson + ", " + labelFrom(dayNames, place.dayId) : lesson + " completa";
+}
+
+function defaultPlacements(resource) {
+  const { role, lessonNumber, dayId } = resource;
+  const placement = { surface: "study", ...(lessonNumber && { lessonNumber }), ...(dayId && { dayId }) };
+  const library = !resource.id || inLibrary(resource) ? [{ surface: "library" }] : [];
+  if (role === "friday-reading" && lessonNumber) return [...library, { ...placement, dayId: "viernes" }];
+  if (["daily-audio", "weekly-presentation", "weekly-attachment", "teacher-reading", "complementary-book-reading"].includes(role) && lessonNumber) {
+    return [...library, placement];
+  }
+  return ["general-attachment", "weekly-attachment"].includes(role) ? [...library, { surface: "study" }] : library;
+}
+
+function placementEditor(quarter, resource, selected, previewEnabled) {
+  const starting = selected?.placements ?? (resource.type ? defaultPlacements(resource) : [{ surface: "library" }]);
+  const libraryLabel = checkbox("place-library", "Biblioteca del trimestre", starting.some(place => place.surface === "library"));
+  const widgetLabel = checkbox("place-study", "Widget de estudio", starting.some(place => place.surface === "study"));
+  const library = libraryLabel.querySelector("input");
+  const widget = widgetLabel.querySelector("input");
+  const modeLabel = selected && checkbox("place-custom", "Elegir ubicaciones", Boolean(selected.placements));
+  const custom = modeLabel?.querySelector("input");
+  const rows = el("div", { class: "stack-compact" });
+  const summary = el("p", { class: "small muted", "aria-live": "polite" });
+  const controls = el("div", { class: "stack-compact" }, libraryLabel, widgetLabel,
+    el("div", { class: "stack-compact" }, rows));
+  const locations = [];
+  const libraryPreview = button("Guardar y ver biblioteca", { name: "preview-library", appearance: "small secondary", type: "submit" });
+  const add = button("Añadir ubicación del widget", { appearance: "small secondary", onClick: () => {
+    addLocation({ surface: "study", lessonNumber: quarter.lessons[0]?.number });
+    locations.at(-1).element.querySelector("select").focus();
+    add.dispatchEvent(new Event("change", { bubbles: true }));
+  } });
+
+  function current() {
+    return [
+      ...(library.checked ? [{ surface: "library" }] : []),
+      ...(widget.checked ? locations.map(location => location.value()) : []),
+    ];
+  }
+
+  function refresh() {
+    const enabled = !custom || custom.checked;
+    controls.hidden = !enabled;
+    rows.hidden = add.hidden = !widget.checked;
+    add.disabled = locations.length >= 31;
+    const places = current();
+    summary.textContent = enabled
+      ? places.map(placementLabel).join(" · ") || "El material quedará oculto."
+      : "El recurso mantiene sus ubicaciones habituales.";
+    libraryPreview.hidden = !previewEnabled || !(enabled ? library.checked : inLibrary(resource));
+    for (const location of locations) {
+      location.control.hidden = !previewEnabled || !enabled || !widget.checked;
+      location.control.textContent = "Guardar y ver " + (location.value().dayId
+        ? labelFrom(dayNames, location.value().dayId).toLowerCase()
+        : location.value().lessonNumber ? "lección " + location.value().lessonNumber : "widget");
+    }
+  }
+
+  function addLocation(place) {
+    const scope = select("study-scope", [["quarter", "Todo el trimestre"], ["lesson", "Una lección"], ["day", "Solo un día"]],
+      place.dayId ? "day" : place.lessonNumber ? "lesson" : "quarter");
+    const lessons = select("study-lesson", quarter.lessons.map(item => [item.number, lessonLabel(item)]),
+      place.lessonNumber ?? quarter.lessons[0]?.number, { required: true });
+    const days = select("study-day", [], "", { required: true });
+    const lessonField = field("Lección del widget", lessons);
+    const dayField = field("Día del widget", days);
+    const sync = () => {
+      const lesson = quarter.lessons.find(item => item.number === Number(lessons.value));
+      const preferred = days.value || place.dayId;
+      days.replaceChildren(...(lesson?.days ?? []).map(day => el("option", { value: day.id }, day.dayName)));
+      if (lesson?.days.some(day => day.id === preferred)) days.value = preferred;
+      lessonField.hidden = scope.value === "quarter";
+      dayField.hidden = scope.value !== "day";
+      lessons.disabled = lessonField.hidden;
+      days.disabled = dayField.hidden;
+      refresh();
+    };
+    const remove = button("Quitar ubicación", { appearance: "quiet small", onClick: () => {
+      locations.splice(locations.indexOf(location), 1);
+      location.element.remove();
+      if (!locations.length) widget.checked = false;
+      refresh();
+      widget.focus();
+      widget.dispatchEvent(new Event("change", { bubbles: true }));
+    } });
+    const preview = button("Guardar y ver widget", { type: "submit", appearance: "small secondary" });
+    const location = {
+      control: preview,
+      element: el("div", { class: "stack-compact" },
+        el("div", { class: "form-grid" }, field("Mostrar widget en", scope), lessonField, dayField),
+        el("div", { class: "row" }, preview, remove)),
+      value: () => ({
+        surface: "study", ...(scope.value !== "quarter" && { lessonNumber: Number(lessons.value) }),
+        ...(scope.value === "day" && { dayId: days.value }),
+      }),
+    };
+    locations.push(location);
+    rows.append(location.element);
+    for (const control of [scope, lessons, days]) control.addEventListener("change", sync);
+    sync();
+  }
+
+  controls.append(add);
+  for (const place of starting.filter(place => place.surface === "study")) addLocation(place);
+  widget.addEventListener("change", () => {
+    if (widget.checked && !locations.length) addLocation({ surface: "study" });
+    refresh();
+  });
+  library.addEventListener("change", refresh);
+  custom?.addEventListener("change", refresh);
+  refresh();
+
+  return {
+    element: el("fieldset", { class: "stack-compact" }, el("legend", {}, "Dónde aparece"), modeLabel, controls, summary),
+    buttons: [libraryPreview],
+    value: () => custom && !custom.checked ? selected.placements ? null : undefined : current(),
+    preview: submitter => {
+      if (submitter === libraryPreview) return { quarterId: quarter.id, section: "biblioteca" };
+      const place = locations.find(item => item.control === submitter)?.value();
+      if (place) {
+        const lesson = quarter.lessons.find(item => item.number === place?.lessonNumber) ?? quarter.lessons[0];
+        if (lesson) return { quarterId: quarter.id, lessonId: lesson.id, dayId: place?.dayId };
+      }
+    },
+  };
+}
+
 export function resourceForm(ctx, quarter, options = {}) {
   const selected = options.fixedSlot || options.initial ? options.current
     : quarterResources(quarter).find(resource => resource.id === ctx.selection.resourceId);
@@ -665,18 +784,15 @@ export function resourceForm(ctx, quarter, options = {}) {
   const title = options.title ?? (selected ? "Editar recurso" : "Nuevo recurso");
   const roleSelect = select("role", resourceRoles, resource.role ?? "general-attachment");
   const typeSelect = select("type", resourceTypes, resource.type ?? "attachment");
-  const preferredLesson = quarter.lessons.find(lesson => lesson.id === options.destination?.lessonId);
   const lSelect = select("lessonNumber", [["", "Trimestre completo"], ...(quarter.lessons ?? []).map(item => [item.number, lessonLabel(item)])],
     resource.lessonNumber ?? "");
   const dSelect = select("dayId", [["", "Sin día asignado"], ...dayNames], resource.dayId ?? "");
-  const placement = select("placement", [["quarter", "Todo el trimestre"], ["week", "Una semana"], ["day", "Un día"]],
-    resource.role === "weekly-attachment" ? resource.dayId ? "day" : "week" : "quarter");
-  const placementField = field("Mostrar material en", placement);
   const roleField = field("Función", roleSelect);
   const lessonField = field("Lección", lSelect);
   const dayField = field("Día", dSelect);
   const upload = input("file", "", { type: "file" });
   const url = input("url", resource.url === "#" ? "" : resource.url, { placeholder: "https://…" });
+  const locations = !options.fixedSlot && placementEditor(quarter, resource, selected, ctx.capabilities.browser);
   const sourceCheck = el("div", { "aria-live": "polite", hidden: true });
   const verify = ctx.capabilities.browser ? button("Comprobar enlace", { appearance: "small secondary", onClick: async event => {
     const control = event.currentTarget;
@@ -696,26 +812,18 @@ export function resourceForm(ctx, quarter, options = {}) {
   const articleField = field("O redactar el artículo", articleText, { wide: true, help: "Se acepta texto o Markdown." });
   const sync = () => {
     const attachment = typeSelect.value === "attachment";
-    placementField.hidden = !attachment;
     roleField.hidden = attachment;
-    lessonField.hidden = attachment && placement.value === "quarter";
-    dayField.hidden = attachment && placement.value !== "day";
-    if (attachment) {
-      roleSelect.value = placement.value === "quarter" ? "general-attachment" : "weekly-attachment";
-      if (placement.value === "quarter") lSelect.value = "";
-      else if (!lSelect.value && preferredLesson) lSelect.value = String(preferredLesson.number);
-      if (placement.value !== "day") dSelect.value = "";
-      else if (!dSelect.value && options.destination?.dayId) dSelect.value = options.destination.dayId;
-    }
-    lSelect.required = !["general-reading", "general-attachment", "complementary-book-reading"].includes(roleSelect.value);
-    dSelect.required = roleSelect.value === "daily-audio" || attachment && placement.value === "day";
+    lessonField.hidden = !["friday-reading", "teacher-reading", "weekly-presentation", "daily-audio"].includes(roleSelect.value);
+    dayField.hidden = roleSelect.value !== "daily-audio";
+    lSelect.required = !lessonField.hidden;
+    dSelect.required = !dayField.hidden;
+    if (!lessonField.hidden && !lSelect.value && quarter.lessons.length > 0) lSelect.value = String(quarter.lessons[0].number);
     articleField.hidden = typeSelect.value !== "article";
     articleText.disabled = articleField.hidden;
     const accept = { audio: ".mp3", ppt: ".pptx", pdf: ".pdf", article: ".html,.htm,.md,.markdown,.txt" }[typeSelect.value];
     if (accept) upload.setAttribute("accept", accept);
     else upload.removeAttribute("accept");
   };
-  placement.addEventListener("change", sync);
   roleSelect.addEventListener("change", () => {
     if (roleSelect.value === "daily-audio") typeSelect.value = "audio";
     if (roleSelect.value === "weekly-presentation") typeSelect.value = "ppt";
@@ -723,7 +831,19 @@ export function resourceForm(ctx, quarter, options = {}) {
     if (["friday-reading", "teacher-reading", "complementary-book-reading"].includes(roleSelect.value)) typeSelect.value = "article";
     sync();
   });
+  let typeChosen = Boolean(resource.type);
+  upload.addEventListener("change", () => {
+    if (typeChosen) return;
+    const extension = upload.files[0]?.name.split(".").at(-1).toLowerCase();
+    const guessedType = { pdf: "pdf", pptx: "ppt", mp3: "audio", html: "article", htm: "article", md: "article", markdown: "article", txt: "article" }[extension];
+    if (guessedType) {
+      typeSelect.value = guessedType;
+      typeSelect.dispatchEvent(new Event("change"));
+      typeChosen = false;
+    }
+  });
   typeSelect.addEventListener("change", () => {
+    typeChosen = true;
     if (typeSelect.value === "attachment" && !["weekly-attachment", "general-attachment"].includes(roleSelect.value)) roleSelect.value = "general-attachment";
     if (typeSelect.value === "audio") roleSelect.value = "daily-audio";
     if (typeSelect.value === "ppt") roleSelect.value = "weekly-presentation";
@@ -735,17 +855,28 @@ export function resourceForm(ctx, quarter, options = {}) {
     el("div", { class: "form-grid" },
       field("Título", input("title", resource.title, { required: true, maxlength: 180 })),
       field("Crédito o atribución", input("credit", resource.source?.credit ?? resource.source?.provider ?? "", { maxlength: 180 })),
-      options.fixedSlot ? null : [field("Tipo", typeSelect), placementField, roleField, lessonField, dayField],
+      options.fixedSlot ? null : [
+        field("Tipo", typeSelect), roleField, lessonField, dayField,
+        field("Imagen del recurso", input("thumbnail", resource.thumbnail, { placeholder: "https://… o /images/…" })),
+        field("Texto alternativo de la imagen", input("thumbnailAlt", resource.thumbnailAlt, { maxlength: 180 })),
+        field("Colección en biblioteca", input("collection", resource.collection, { maxlength: 80 }), {
+          help: "Escribe el nombre de una colección existente o nueva.",
+        }),
+      ],
       field("Dirección del recurso", url, { help: "Pega un enlace HTTPS o carga un archivo." }),
       field("O cargar archivo", upload),
       articleField,
       field("Descripción", area("description", resource.description, { rows: "2" }), { wide: true })),
     sourceCheck,
+    locations ? locations.element : null,
     el("div", { class: "row" },
       button("Guardar recurso", { type: "submit" }),
+      locations ? locations.buttons : null,
       verify,
       selected ? removalButton(ctx, quarter, resource) : null)),
-  async data => {
+  async (data, _messages, event) => {
+    const preview = locations && locations.preview(event?.submitter);
+    const previousIds = new Set(quarterResources(quarter).map(item => item.id));
     const file = data.get("file");
     const article = String(data.get("article") ?? "").trim();
     const enteredUrl = String(data.get("url") ?? "").trim();
@@ -772,13 +903,24 @@ export function resourceForm(ctx, quarter, options = {}) {
     }
     const address = assetId ? "" : enteredUrl;
     if (!address && !assetId) throw new Error("Agrega un archivo, una URL o una ruta pública. Si el material semanal aún no existe, su espacio seguirá pendiente.");
-    return ctx.change("resource.upsert", {
+    const slots = ["weekly-attachment", "weekly-presentation", "daily-audio", "teacher-reading", "friday-reading"];
+    const needsLesson = slots.includes(roleSelect.value);
+    const lessonNumber = needsLesson && lSelect.value ? Number(lSelect.value) : resource.lessonNumber ?? null;
+    const dayId = roleSelect.value === "daily-audio" && dSelect.value ? dSelect.value : resource.dayId ?? null;
+    const placements = locations ? locations.value() : undefined;
+    await ctx.change("resource.upsert", {
       quarterId: quarter.id, id: resource.id, type: typeSelect.value, role: roleSelect.value,
       title: data.get("title"), description: data.get("description"), credit: data.get("credit"),
       url: address, assetId,
-      lessonNumber: lSelect.value ? Number(lSelect.value) : null,
-      dayId: dSelect.value || null,
-    }, "Recurso guardado.", { selection: { resourceNew: null } });
+      lessonNumber, dayId,
+      ...(placements !== undefined && { placements }),
+      ...(data.has("collection") && { collection: data.get("collection") }),
+      ...(data.has("thumbnail") && { thumbnail: data.get("thumbnail"), thumbnailAlt: data.get("thumbnailAlt") }),
+    }, "Recurso guardado.", { selection: snapshot => ({
+      resourceNew: null, resourceId: resource.id ?? quarterResources(snapshot.quarters[quarter.id])
+        .find(item => !previousIds.has(item.id))?.id ?? "",
+    }) });
+    if (preview) await showEditorialPreview(ctx, preview);
   });
   const section = card(title, form, { caption: resource.id });
   section.id = "resource-editor";

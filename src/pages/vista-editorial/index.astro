@@ -23,10 +23,10 @@ import "@styles/globals.css";
       if (mount && window.parent !== window) {
         window.addEventListener("message", event => {
           if (event.origin !== location.origin || event.source !== window.parent || event.data?.type !== "escuela:preview") return;
-          const { quarter, lessonId, dayId, section } = event.data;
+          const { quarter, lessonId, dayId, section, draftArticles, site } = event.data;
           if (!quarter || !Array.isArray(quarter.lessons) || mount.dataset.ready) return;
           mount.dataset.ready = "true";
-          createRoot(mount).render(createElement(EditorialReader, { quarter, target: { lessonId, dayId, section } }));
+          createRoot(mount).render(createElement(EditorialReader, { quarter, draftArticles, site, target: { lessonId, dayId, section } }));
           window.parent.postMessage({ type: "escuela:preview-opened" }, location.origin);
         });
         window.parent.postMessage({ type: "escuela:preview-ready" }, location.origin);

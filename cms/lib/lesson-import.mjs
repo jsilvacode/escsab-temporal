@@ -8,6 +8,7 @@ function sourceMetadata(item, fragment) {
     kind: result.kind === "pdf" ? "local-pdf" : result.kind, sha256: result.sha256,
     file: result.name, url: result.originUrl, location: fragment.location,
     ...(page ? { pages: [Number(page[1]), Number(page[1])] } : {}),
+    ...(fragment.sourceDateLabel && { printedDate: fragment.sourceDateLabel }),
     language: "es", reviewStatus: "reviewed",
   };
 }
@@ -85,20 +86,25 @@ export function automaticImportAssignments(job, target, snapshot) {
     return { ready: false, reason: "El archivo indica otra lección. Comprueba el número antes de guardar." };
   }
 
+  const seen = new Set();
   const ambiguous = new Set();
-  const dated = new Set();
+  const dated = new Map();
   const byDay = new Map();
   for (const { fragment, itemIndex, fragmentIndex } of fragments) {
     const destination = fragment.destination;
     if (!destination || destination.quarterId !== quarter.id || destination.lessonId !== lesson.id) continue;
     if (!lesson.days.some(day => day.id === destination.dayId)) continue;
-    if (byDay.has(destination.dayId)) {
+    if (seen.has(destination.dayId)) {
       ambiguous.add(destination.dayId);
       continue;
     }
+    seen.add(destination.dayId);
     if (!String(fragment.text ?? "").trim() || fragment.warnings?.length) continue;
-    if (fragment.suggestedDate && destination.date && fragment.suggestedDate !== destination.date) {
-      dated.add(destination.dayId);
+    const date = destination.date;
+    const differs = fragment.suggestedDate ? fragment.suggestedDate !== date
+      : fragment.suggestedMonthDay && fragment.suggestedMonthDay !== date?.slice(-5);
+    if (date && differs) {
+      dated.set(destination.dayId, { printed: fragment.sourceDateLabel || fragment.suggestedDate, expected: date });
       continue;
     }
     const keyVerse = fragment.suggestedKeyVerse;
@@ -116,18 +122,35 @@ export function automaticImportAssignments(job, target, snapshot) {
   for (const key of ambiguous) byDay.delete(key);
   const assignments = lesson.days.map(day => byDay.get(day.id)).filter(Boolean);
   const missing = lesson.days.filter(day => !byDay.has(day.id)).map(day => day.dayName ?? day.id);
+  const review = lesson.days.map(day => ({
+    dayId: day.id, label: day.dayName ?? day.id,
+    status: byDay.has(day.id) ? "Listo" : ambiguous.has(day.id) || dated.has(day.id) ? "Revisar" : "Pendiente",
+    ...(dated.has(day.id) && dated.get(day.id)),
+  }));
   if (ambiguous.size) {
-    return { ready: false, assignments, reason: "El archivo contiene más de una sección para el mismo día. Revisa " + missing.join(", ") + "." };
+    return { ready: false, assignments, review, reason: "El archivo contiene más de una sección para el mismo día. Revisa " + missing.join(", ") + "." };
   }
   if (dated.size) {
-    return { ready: false, assignments, reason: "Las fechas del archivo y del trimestre difieren. Revisa " + missing.join(", ") + "." };
+    return { ready: false, assignments, review, reason: "Las fechas del archivo y del trimestre difieren. Revisa " + missing.join(", ") + "." };
   }
   if (fragments.length !== 7 || byDay.size !== 7 || job.items.some(item => item.result?.warnings?.length)) {
-    return { ready: false, assignments, reason: missing.length
+    return { ready: false, assignments, review, reason: missing.length
       ? "Se reconocieron " + byDay.size + " de 7 días. Revisa " + missing.join(", ") + "."
       : "Hay secciones adicionales o avisos que requieren revisión." };
   }
   return { ready: true, assignments };
+}
+
+export function newImportAssignments(job, assignments, snapshot) {
+  return assignments.filter(assignment => {
+    const quarter = snapshot.quarters[assignment.quarterId];
+    const original = job.items[assignment.item]?.result?.sha256;
+    if (!original) return true;
+    const current = assignment.contentType === "quarter-introduction" ? quarter.introduction?.contentSource
+      : quarter.lessons.find(lesson => lesson.id === assignment.lessonId)?.days.find(day => day.id === assignment.dayId)?.contentSource;
+    const checksum = original.startsWith("sha256:") ? original : "sha256:" + original;
+    return current?.sha256 !== checksum;
+  });
 }
 
 export function referenceLabels(text) {

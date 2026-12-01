@@ -404,6 +404,13 @@ export async function createBrowserRequest({
         if (migrated) return saved(description(state));
         return checkPublication(state, sandbox, readDeployed, createGitHub, checkPage);
       }
+      if (action === "preview-resource" && method === "GET") {
+        const asset = resourceAssetUrls(state.draft.snapshot).find(item => item.sha256 === jobId && item.url.startsWith("/recursos/"));
+        if (!asset) throw new Error("El archivo no pertenece al contenido en edición.");
+        const ext = asset.url.split(".").at(-1).toLowerCase();
+        const types = { html: "text/html", pdf: "application/pdf", mp3: "audio/mpeg", mp4: "video/mp4" };
+        return value(new Blob([await vault.getAsset(asset.sha256)], { type: types[ext] ?? "application/octet-stream" }));
+      }
       if (action === "preview-image" && method === "GET") {
         const asset = resourceAssetUrls(state.draft.snapshot).find(item => item.sha256 === jobId && item.url.startsWith("/images/editorial/"));
         if (!asset) throw new Error("La imagen no pertenece al contenido en edición.");

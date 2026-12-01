@@ -393,6 +393,7 @@ function publicSource(value) {
     source.sha256 = hash.startsWith("sha256:") ? hash : `sha256:${hash}`;
     requireCondition(sha256Pattern.test(source.sha256), "El checksum de procedencia no es válido.");
   }
+  if (input.printedDate !== undefined) source.printedDate = asString(input.printedDate, "La fecha impresa", { max: 190 });
   if (input.language !== undefined) source.language = asString(input.language, "El idioma", { max: 25 });
   if (input.location !== undefined) source.location = asString(input.location, "La ubicación de origen", { max: 500 });
   if (input.file || input.filename) {
@@ -470,7 +471,9 @@ function upsertReading(quarter, data) {
 }
 
 function resourceCollections(quarter) {
-  return [quarter.resources ?? [], ...quarter.lessons.map(lesson => lesson.resources ?? [])];
+  return [quarter.resources ?? [], ...quarter.lessons.flatMap(lesson => [
+    lesson.resources ?? [], ...lesson.days.map(day => day.resources ?? []),
+  ])];
 }
 
 function resourceList(quarter) {
@@ -566,6 +569,25 @@ function approvedSource(quarter, value) {
   return { kind: "url", url, provider: hostname, providerUrl: `https://${hostname}/` };
 }
 
+function resourcePlacements(quarter, value) {
+  const placements = new Map();
+  for (const item of asArray(value, 32, "Las ubicaciones")) {
+    const place = asObject(item, "La ubicación");
+    const surface = asOption(place.surface, ["library", "study"], "El lugar de publicación");
+    const { lessonNumber, dayId } = place;
+    if (surface === "library") {
+      requireCondition(lessonNumber == null && dayId == null, "La biblioteca reúne los materiales del trimestre.");
+    }
+    const lesson = lessonNumber == null ? undefined : quarter.lessons.find(item => item.number === lessonNumber);
+    requireCondition(lessonNumber == null || lesson, "La lección de una ubicación no existe.");
+    requireCondition(dayId == null || lesson?.days.some(day => day.id === dayId),
+      "El día elegido debe pertenecer a la lección de esa ubicación.");
+    const entry = { surface, ...(lesson && { lessonNumber }), ...(dayId != null && { dayId }) };
+    placements.set([surface, lessonNumber ?? "", dayId ?? ""].join("/"), entry);
+  }
+  return [...placements.values()];
+}
+
 function upsertResource(quarter, data) {
   const { collection, resource: existing } = getResource(quarter, data.id);
   requireCondition(data.id == null || existing, "El recurso seleccionado no existe.");
@@ -577,7 +599,18 @@ function upsertResource(quarter, data) {
   cloneChangedText(next, data, {
     description: ["La descripción", 2000, true],
     duration: ["La duración", 40, true],
+    collection: ["El nombre de la colección", 80, true],
+    thumbnailAlt: ["El texto alternativo de la imagen", 180, true],
   });
+  if (Object.hasOwn(data, "thumbnail")) {
+    const image = asLink(data.thumbnail, { optional: true, image: true, name: "La imagen del recurso" });
+    if (image) next.thumbnail = image;
+    else delete next.thumbnail;
+  }
+  if (Object.hasOwn(data, "placements")) {
+    if (data.placements === null) delete next.placements;
+    else next.placements = resourcePlacements(quarter, data.placements);
+  }
   const lessonNumber = Object.hasOwn(data, "lessonNumber") ? data.lessonNumber : existing?.lessonNumber;
   const dayId = Object.hasOwn(data, "dayId") ? data.dayId : existing?.dayId;
   const lesson = lessonNumber == null || lessonNumber === "" ? undefined : quarter.lessons.find(item => item.number === lessonNumber);
@@ -729,8 +762,43 @@ function updateWidgets(site, snapshot, input) {
   });
 }
 
+function updateAppearance(site, data) {
+  const input = asObject(data, "La apariencia");
+  const appearance = { ...site.appearance };
+  if (Object.hasOwn(input, "brand")) {
+    const brand = asObject(input.brand, "La marca");
+    appearance.brand = { ...appearance.brand };
+    cloneChangedText(appearance.brand, brand, {
+      name: ["El nombre de la marca", 100], tagline: ["El lema", 160, true],
+    });
+    if (Object.hasOwn(brand, "logo")) {
+      appearance.brand.logo = asLink(brand.logo, { image: true, optional: true, name: "La imagen del logo" });
+    }
+  }
+  if (Object.hasOwn(input, "sidebarBanners")) {
+    const ids = new Set();
+    appearance.sidebarBanners = asArray(input.sidebarBanners, 12, "Los banners").map(value => {
+      const banner = asObject(value, "El banner");
+      const id = asString(banner.id, "El identificador del banner", { max: 64 });
+      requireCondition(/^[a-z0-9][a-z0-9-]*$/.test(id) && !ids.has(id), "Cada banner debe tener un identificador único.");
+      ids.add(id);
+      const href = asLink(banner.href, { name: "El enlace del banner" });
+      requireCondition(!/^\/(?:admin|vista-editorial)(?:[/?#]|$)/i.test(href), "Selecciona un destino público para el banner.");
+      return {
+        id, href, title: asString(banner.title, "El título", { max: 100 }),
+        description: asString(banner.description ?? "", "El subtítulo", { optional: true, max: 160 }),
+        image: asLink(banner.image, { image: true, name: "La imagen del banner" }),
+        alt: asString(banner.alt ?? "", "El texto alternativo", { optional: true, max: 180 }),
+        ...(banner.play !== undefined && { play: asBoolean(banner.play, "El icono de video") }),
+      };
+    });
+  }
+  site.appearance = appearance;
+}
+
 function updateSite(snapshot, data) {
   const { site } = snapshot;
+  if (Object.hasOwn(data, "appearance")) updateAppearance(site, data.appearance);
   if (Object.hasOwn(data, "navigation")) updateNavigation(site, data.navigation);
   if (Object.hasOwn(data, "theme")) {
     const theme = asObject(data.theme, "La apariencia");

@@ -1,6 +1,6 @@
 import { actionLink, bindForm, button, card, confirmDialog, el, empty, feedback, field, formattedDate, icon, input, roleLabel, saveEditorialForms, select, setSectionFocus, status, trackSubmission, waitForSubmissions } from "./dom.mjs";
 import { calendarView, lessonView, resourcesView } from "./views-content.mjs";
-import { siteView } from "./views-site.mjs";
+import { siteView, structureView } from "./views-site.mjs";
 import { importView, publicationView, settingsView, sourcesView, usersView } from "./views-workflow.mjs";
 
 const app = document.querySelector("#app");
@@ -25,7 +25,8 @@ const pages = {
   lecciones: { title: "Mi trimestre", icon: "book", view: lessonView, needsDraft: true },
   importar: { title: "Importar", icon: "import", view: importView, needsDraft: true },
   recursos: { title: "Biblioteca y recursos", icon: "folder", view: resourcesView, needsDraft: true },
-  sitio: { title: "Apariencia y navegación", icon: "site", view: siteView, needsDraft: true },
+  estructura: { title: "Estructura", icon: "menu", view: structureView, needsDraft: true },
+  sitio: { title: "Apariencia", icon: "site", view: siteView, needsDraft: true },
   fuentes: { title: "Fuentes", icon: "sources", view: sourcesView },
   publicacion: { title: "Publicaciones", icon: "check", view: publicationView, needsDraft: true },
   ajustes: { title: "Ajustes técnicos", icon: "site", view: settingsView, needsDraft: true, capability: "browser" },
@@ -223,7 +224,10 @@ function makeContext() {
         }
         if (!stillSelected()) return result;
         if (message) state.flash = { message, tone: "success" };
-        if (options.selection) Object.assign(state.selection, options.selection);
+        if (options.selection) {
+          const selection = typeof options.selection === "function" ? options.selection(state.draft.snapshot) : options.selection;
+          Object.assign(state.selection, selection);
+        }
         render({ focus: Boolean(options.focus) });
       }
       return result;
@@ -395,7 +399,7 @@ function sidebar(route, ctx) {
   drawer.append(el("div", { class: "sidebar-top" }, brand(), toggle));
   const groups = [
     ["Panel", ["inicio", "lecciones", "calendario", "recursos", "publicacion"]],
-    ["Administración", ["sitio", "fuentes", "importar", "ajustes", "equipo"]],
+    ["Administración", ["estructura", "sitio", "fuentes", "importar", "ajustes", "equipo"]],
   ];
   for (const [label, names] of groups) {
     const links = names.filter(name => !pages[name].capability || ctx.capabilities[pages[name].capability]);

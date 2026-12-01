@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { applyChange, applyDueActivation, chileDate, loadSnapshot, localResourceUrls, resourceAssetUrls } from "../lib/catalog.mjs";
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
-import { assignImportedFragment, automaticImportAssignments, importDestination } from "../lib/lesson-import.mjs";
+import { assignImportedFragment, automaticImportAssignments, importDestination, newImportAssignments } from "../lib/lesson-import.mjs";
 import { editorialResourcePath } from "../lib/publication-model.mjs";
 import { snapshotFiles } from "../lib/catalog-model.mjs";
 import { githubClient } from "../browser/github.mjs";
@@ -16,10 +16,10 @@ import { scanIndexes } from "../sync-indexes.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
-function quarterWithLessons() {
+function quarterWithLessons(startDate = "2027-01-02") {
   let snapshot = applyChange(loadSnapshot(root), "year.create", { year: 2027 });
   snapshot = applyChange(snapshot, "quarter.create", {
-    year: 2027, quarterNumber: 1, startDate: "2027-01-02", title: "Grandes profecías",
+    year: 2027, quarterNumber: 1, startDate, title: "Grandes profecías",
   });
   return snapshot;
 }
@@ -278,4 +278,29 @@ test("la copia vuelve a consultar un índice automático al cumplirse una semana
   now += 1;
   await sandbox.tick();
   assert.equal(checks, 2);
+});
+
+test("el 26 de diciembre pertenece al trimestre editorial siguiente y un cambio de fecha requiere revisión", () => {
+  const snapshot = quarterWithLessons();
+  const quarter = snapshot.quarters["2027-q1"];
+  const lesson = quarter.lessons[0];
+  const day = lesson.days[0];
+  const target = { element: "lesson", quarterId: quarter.id, lessonId: lesson.id };
+  const fragment = { title: "Sábado", text: "Lectura de prueba.", sourceDateLabel: "Sábado 26 de diciembre",
+    suggestedMonthDay: "12-26", destination: { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id, date: day.date } };
+  const job = { status: "ready", items: [{ status: "ready", result: {
+    name: "lectura.html", kind: "html", sha256: "a".repeat(64), fragments: [fragment],
+  } }] };
+  const review = automaticImportAssignments(job, target, snapshot);
+  assert.equal(review.review[0].status, "Revisar");
+  assert.equal(review.review[0].printed, "Sábado 26 de diciembre");
+  assert.equal(review.review[0].expected, "2027-01-02");
+  const corrected = quarterWithLessons("2026-12-26");
+  fragment.destination.date = corrected.quarters[quarter.id].lessons[0].days[0].date;
+  const [assignment] = automaticImportAssignments(job, target, corrected).assignments;
+  assert.equal(assignment.dayId, "sabado");
+  const saved = assignImportedFragment(corrected, job, assignment);
+  saved.quarters[quarter.id].lessons[0].days[0].contentMarkdown = "Corrección manual.";
+  assert.deepEqual(newImportAssignments(job, [assignment], saved), []);
+  assert.equal(saved.quarters[quarter.id].lessons[0].days[0].contentSource.printedDate, "Sábado 26 de diciembre");
 });

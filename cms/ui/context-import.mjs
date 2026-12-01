@@ -1,4 +1,4 @@
-import { automaticImportAssignments } from "../lib/lesson-import.mjs";
+import { automaticImportAssignments, newImportAssignments } from "../lib/lesson-import.mjs";
 import { area, bindForm, button, confirmDialog, el, feedback, field, input, select } from "./dom.mjs";
 
 export async function openContextImport(ctx, quarter, lesson) {
@@ -35,6 +35,12 @@ export async function openContextImport(ctx, quarter, lesson) {
 
   async function apply(job, assignments) {
     const draft = ctx.currentDraft();
+    assignments = newImportAssignments(job, assignments, draft.snapshot);
+    if (!assignments.length) {
+      dialog.close();
+      ctx.notify("Ese archivo ya está incorporado. Conservaste las ediciones del borrador.");
+      return;
+    }
     const activeQuarter = draft.snapshot.quarters[quarter.id];
     const activeLesson = activeQuarter.lessons.find(item => item.id === lesson?.id);
     const existing = lesson
@@ -71,6 +77,9 @@ export async function openContextImport(ctx, quarter, lesson) {
       }
       messages.replaceChildren();
       partial.append(feedback(job.items.find(item => item.error)?.error ?? proposal.reason, "warn"));
+      if (proposal.review) partial.append(el("ul", { class: "list" }, proposal.review.map(day =>
+        el("li", {}, el("strong", {}, day.label + " · " + day.status),
+          day.expected && el("div", { class: "small muted" }, "En el archivo: " + day.printed + ". En el trimestre: " + day.expected + ".")))));
       if (proposal.assignments?.length) {
         partial.append(button("Guardar " + proposal.assignments.length + " día(s) reconocidos", {
           appearance: "secondary", onClick: async event => {

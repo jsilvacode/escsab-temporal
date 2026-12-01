@@ -1,3 +1,4 @@
+import { legacyLessonResource, quarterResourceList } from "./resourcePlacements";
 import { readerQuarter } from "./editorialVisibility.mjs";
 import registry from "../../resource-automation.json";
 import type { Lesson, LessonDay, Quarter } from "@app-types/lesson";
@@ -40,10 +41,7 @@ export function getDay(lessonId: string, dayId: string, quarterId = activeQuarte
 
 export function getAllResources(quarterId = activeQuarterId): Resource[] {
   const quarter = catalogs[`../data/quarters/${quarterId}.json`]?.default ?? getQuarter(quarterId);
-  const lessonResources = quarter.lessons.flatMap((lesson) => [
-    ...(lesson.resources ?? []), ...lesson.days.flatMap(day => day.resources ?? []),
-  ]);
-  return [...(quarter.resources ?? []), ...lessonResources];
+  return quarterResourceList(quarter);
 }
 
 export function getResource(resourceId: string, quarterId = activeQuarterId): Resource | undefined {
@@ -51,9 +49,7 @@ export function getResource(resourceId: string, quarterId = activeQuarterId): Re
 }
 
 export function getLessonResource(lessonNumber: number, role: ResourceRole, quarterId = activeQuarterId): Resource | undefined {
-  return getAllResources(quarterId).find(
-    (resource) => resource.lessonNumber === lessonNumber && resource.role === role && !!resource.url && resource.url !== "#",
-  );
+  return legacyLessonResource(getAllResources(quarterId), lessonNumber, role);
 }
 
 export function getFridayResource(lessonNumber: number, quarterId = activeQuarterId): Resource | undefined {

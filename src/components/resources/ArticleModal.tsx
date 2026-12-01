@@ -3,7 +3,7 @@ import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import type { BibleReference } from "@app-types/bible";
 import { findBibleReferenceMatches } from "@lib/bibleReferenceParser";
 
-type Props = {};
+type Props = { draftArticles?: Record<string, string> };
 
 const ARTICLE_TAGS = new Set([
   "ARTICLE", "SECTION", "DIV", "P", "H1", "H2", "H3", "H4", "H5", "H6",
@@ -87,7 +87,7 @@ function enhanceBibleReferences(root: HTMLElement, onOpen: (reference: BibleRefe
   }
 }
 
-export function ArticleModal(_props: Props) {
+export function ArticleModal({ draftArticles }: Props) {
   const [article, setArticle] = useState<{ url: string; title: string } | null>(null);
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
   const [content, setContent] = useState("");
@@ -99,13 +99,13 @@ export function ArticleModal(_props: Props) {
     setArticle({ url, title });
     setActiveReference(null);
     setLoading(true);
-    const fullUrl = url.startsWith("http") ? url : `${location.origin}${url}`;
-    fetch(fullUrl)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.text();
-      })
-      .then((html) => {
+    const draftHtml = draftArticles?.[url];
+    const request = draftHtml !== undefined ? Promise.resolve(draftHtml)
+      : fetch(new URL(url, location.origin)).then(response => {
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        return response.text();
+      });
+    request.then((html) => {
         const body = html.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] ?? html;
         const visibleBody = body.replace(/(?:Trimestre en preparación\.\s*)?Extracción pendiente de revisión editorial\.\s*/gi, "");
         setContent(sanitizeArticleHtml(visibleBody));
@@ -115,7 +115,7 @@ export function ArticleModal(_props: Props) {
         setContent("<p>Error al cargar el contenido.</p>");
         setLoading(false);
       });
-  }, []);
+  }, [draftArticles]);
 
   useEffect(() => {
     const handler = (e: Event) => openArticle(e as CustomEvent);

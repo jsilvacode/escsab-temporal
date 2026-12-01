@@ -33,9 +33,23 @@ type FeaturedLink = {
   iconUrl?: string;
 };
 
-type SiteConfig = {
+export type SidebarBanner = {
+  id: string;
+  title: string;
+  description: string;
+  href: string;
+  image: string;
+  alt: string;
+  play?: boolean;
+};
+
+export type SiteConfig = {
   schemaVersion: number;
   navigation: NavItem[];
+  appearance?: {
+    brand?: { name?: string; tagline?: string; logo?: string };
+    sidebarBanners?: SidebarBanner[];
+  };
   theme: { palette: Palette; readingFont: ReadingFont; accent?: string };
   widgets: SiteWidget[];
   seo: { title: string; description: string; image: string };
@@ -56,8 +70,8 @@ const readingFonts: Record<ReadingFont, string | undefined> = {
   georgia: 'Georgia, "Times New Roman", serif',
 };
 
-export function siteThemeStyle(): Record<string, string> {
-  const { palette, readingFont, accent } = siteConfig.theme;
+export function siteThemeStyle(theme = siteConfig.theme): Record<string, string> {
+  const { palette, readingFont, accent } = theme;
   const font = readingFonts[readingFont];
   return {
     ...palettes[palette],

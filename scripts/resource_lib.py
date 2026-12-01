@@ -105,6 +105,8 @@ def iter_resources(catalog: dict[str, Any]) -> Iterable[dict[str, Any]]:
     yield from catalog.get("resources", [])
     for lesson in catalog.get("lessons", []):
         yield from lesson.get("resources", [])
+        for day in lesson.get("days", []):
+            yield from day.get("resources", [])
 
 
 def all_resources(catalog: dict[str, Any]) -> list[dict[str, Any]]:
@@ -516,6 +518,28 @@ def first_friday_invitation(markdown: str) -> str | None:
     return None
 
 
+def valid_placements(placements: Any, lessons: dict[int, dict[str, Any]]) -> bool:
+    if not isinstance(placements, list) or len(placements) > 32:
+        return False
+    seen = set()
+    for place in placements:
+        if not isinstance(place, dict) or place.get("surface") not in ("library", "study"):
+            return False
+        surface = place["surface"]
+        lesson = place.get("lessonNumber")
+        day = place.get("dayId")
+        if lesson is not None and (type(lesson) is not int or lesson not in lessons or surface == "library"):
+            return False
+        if day is not None and (lesson is None or not isinstance(day, str)
+                                or not any(item.get("id") == day for item in lessons[lesson].get("days", []))):
+            return False
+        key = (surface, lesson, day)
+        if key in seen:
+            return False
+        seen.add(key)
+    return True
+
+
 def audit_catalog(catalog: dict[str, Any]) -> list[Issue]:
     issues: list[Issue] = []
     resources = all_resources(catalog)
@@ -567,6 +591,8 @@ def audit_catalog(catalog: dict[str, Any]) -> list[Issue]:
             ):
                 issues.append(Issue("error", "invalid-book-pdf", f"PDF del libro inválido en {resource_id}"))
 
+        if "placements" in resource and not valid_placements(resource["placements"], lessons):
+            issues.append(Issue("error", "invalid-placements", f"Ubicaciones inválidas en {resource_id}"))
         storage = resource.get("storage")
         if resource.get("type") == "attachment" and (storage != "local" or role not in {"general-attachment", "weekly-attachment"}):
             issues.append(Issue("error", "invalid-attachment", f"El adjunto debe ser una descarga local: {resource_id}"))

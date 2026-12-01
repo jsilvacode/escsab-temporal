@@ -297,3 +297,20 @@ test("si no hay texto utilizable se conserva la fuente para mapeo manual", async
   assert.match(result.warnings[0], /manualmente/);
   assert.match(original.bytes.toString(), /único elemento/);
 });
+
+test("los enlaces e imágenes relativos se resuelven con la dirección final y las citas quedan interactivas", async () => {
+  const result = await ingestItem({ url: "https://estudio.example.org/entrada" }, { allowedHosts: ["estudio.example.org"], downloadSource: async () => ({
+    url: new URL("https://estudio.example.org/edicion/leccion.html"),
+    contentType: "text/html",
+    bytes: Buffer.from('<main><p><a href="ayuda.pdf">Guía del editor</a> y <a href="/biblia">Mateo 6:19-7:9</a>.</p>' +
+      '<figure><img src="../portada.png" alt="Carátula"><figcaption>Crédito de prueba</figcaption></figure>' +
+      '<p><a href="http://estudio.example.org/controles">Texto sin enlace</a>.</p></main>'),
+  }) });
+  const [reading] = result.fragments;
+  assert.ok(reading.text.includes("[Guía del editor](https://estudio.example.org/edicion/ayuda.pdf)"));
+  assert.ok(reading.text.includes("![Carátula](https://estudio.example.org/portada.png)"));
+  assert.ok(reading.text.includes("Crédito de prueba"));
+  assert.ok(reading.text.includes("Texto sin enlace"));
+  assert.ok(!reading.text.includes("http://"));
+  assert.deepEqual(reading.referenceSuggestions, ["Mateo 6:19-7:9"]);
+});

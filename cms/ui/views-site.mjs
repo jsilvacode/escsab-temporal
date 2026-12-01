@@ -1,3 +1,5 @@
+import { defaultSidebarBanners, siteBrand } from "../../src/data/siteAppearance.mjs";
+import { showEditorialPreview } from "./editorial-preview.mjs";
 import { area, bindForm, button, card, checkbox, el, field, input, select } from "./dom.mjs";
 import { catalogQuarters, quarterLabel } from "./views-content.mjs";
 
@@ -23,15 +25,72 @@ const palettes = [["clasica", "Clásica"], ["azul", "Azul"], ["oliva", "Oliva"]]
 const readingFonts = [["literata", "Literata"], ["lora", "Lora"], ["georgia", "Georgia"]];
 const paletteColors = { clasica: "#0b1d33", azul: "#17476b", oliva: "#344438" };
 
+export function structureView(ctx) {
+  const { site } = ctx.draft.snapshot;
+  return ctx.page("Estructura", "Ordena la navegación y los espacios del sitio.",
+    el("div", { class: "stack" }, sitePermissions(ctx), navigation(ctx, site.navigation ?? []),
+      widgetSettings(ctx, site.widgets ?? []), footerSettings(ctx, site.footer ?? {})));
+}
+
 export function siteView(ctx) {
-  const site = ctx.draft.snapshot.site ?? {};
-  const form = el("div", { class: "stack" },
-    ctx.canSite ? null : el("p", { class: "notice" }, "Vista de consulta. Los cambios de diseño requieren permiso de administración."),
-    navigation(ctx, site.navigation ?? []),
-    appearance(ctx, site.theme ?? {}, site.seo ?? {}),
-    widgetSettings(ctx, site.widgets ?? []),
-    footerSettings(ctx, site.footer ?? {}));
-  return ctx.page("Apariencia y navegación", "Configura el menú, la lectura, los widgets y el pie del sitio.", form);
+  const { site } = ctx.draft.snapshot;
+  return ctx.page("Apariencia", "Edita la identidad visual y la presentación del sitio.",
+    el("div", { class: "stack" }, sitePermissions(ctx), brandSettings(ctx, siteBrand(site)),
+      bannerSettings(ctx, site.appearance?.sidebarBanners ?? defaultSidebarBanners),
+      appearance(ctx, site.theme ?? {}, site.seo ?? {})));
+}
+
+function sitePermissions(ctx) {
+  return ctx.canSite ? null : el("p", { class: "notice" }, "Vista de consulta. Los cambios de diseño requieren permiso de administración.");
+}
+
+function appearanceButtons(ctx, name) {
+  return ctx.canSite ? el("div", { class: "row" }, button(name, { type: "submit" }),
+    ctx.capabilities.browser ? button("Guardar y ver vista previa", { type: "submit", name: "preview", appearance: "secondary" }) : null) : null;
+}
+
+async function saveAppearance(ctx, data, label, event) {
+  await ctx.change("site.update", data, label);
+  if (event?.submitter?.name !== "preview") return;
+  const { registry } = ctx.currentDraft().snapshot;
+  const quarterId = registry.quarters.find(entry => entry.catalog === registry.activeCatalog)?.id;
+  if (quarterId) await showEditorialPreview(ctx, { quarterId, section: "apariencia" });
+}
+
+function brandSettings(ctx, brand) {
+  const disabled = !ctx.canSite;
+  const form = el("form", { class: "stack-compact" },
+    el("div", { class: "form-grid" },
+      field("Nombre en el encabezado", input("name", brand.name, { maxlength: 100, required: true, disabled })),
+      field("Lema", input("tagline", brand.tagline, { maxlength: 160, disabled })),
+      field("Imagen del logo", input("logo", brand.logo, { placeholder: "https://… o /images/…", disabled }))),
+    appearanceButtons(ctx, "Guardar marca"));
+  if (ctx.canSite) bindForm(form, (data, _messages, event) =>
+    saveAppearance(ctx, { appearance: { brand: Object.fromEntries(data) } }, "Marca guardada.", event));
+  return card("Marca y encabezado", form);
+}
+
+function bannerSettings(ctx, banners) {
+  const disabled = !ctx.canSite;
+  const editor = listEditor(banners, banner => {
+    const title = input("bannerTitle", banner.title, { required: true, maxlength: 100, disabled });
+    const description = input("bannerDescription", banner.description, { maxlength: 160, disabled });
+    const href = input("bannerHref", banner.href, { required: true, disabled });
+    const image = input("bannerImage", banner.image, { required: true, disabled });
+    const alt = input("bannerAlt", banner.alt, { maxlength: 180, disabled });
+    const play = checkbox("bannerIcon", "Mostrar icono de video", Boolean(banner.play), { disabled });
+    return {
+      controls: [el("div", { class: "stack-compact" }, field("Título", title), field("Descripción", description)),
+        el("div", { class: "stack-compact" }, field("Enlace", href), field("Imagen", image)),
+        el("div", { class: "stack-compact" }, field("Texto alternativo", alt), play)],
+      read: () => ({ id: banner.id, title: title.value, description: description.value, href: href.value,
+        image: image.value, alt: alt.value, play: play.querySelector("input").checked }),
+    };
+  }, () => ({ id: "banner-" + crypto.randomUUID().slice(0, 12) }), ctx.canSite, "Agregar banner");
+  const form = el("form", { class: "stack-compact" }, editor.content, appearanceButtons(ctx, "Guardar banners"));
+  if (ctx.canSite) bindForm(form, (_data, _messages, event) =>
+    saveAppearance(ctx, { appearance: { sidebarBanners: editor.read() } }, "Banners guardados.", event));
+  return card("Banners laterales", form);
 }
 
 function listEditor(initial, renderRow, blank, editable, label) {
@@ -111,14 +170,14 @@ function appearance(ctx, theme, seo) {
   syncPreview();
   const styleForm = el("form", { class: "stack-compact" }, field("Paleta", palette),
     field("Tipografía de lectura", font), field("Color de acento", accent), preview,
-    ctx.canSite ? button("Guardar apariencia", { type: "submit" }) : null);
-  if (ctx.canSite) bindForm(styleForm, data => ctx.change("site.update", {
+    appearanceButtons(ctx, "Guardar apariencia"));
+  if (ctx.canSite) bindForm(styleForm, (data, _messages, event) => saveAppearance(ctx, {
     theme: { ...theme, palette: data.get("palette"), readingFont: data.get("readingFont"), accent: data.get("accent") },
-  }, "Apariencia guardada."));
+  }, "Apariencia guardada.", event));
 
   const seoForm = el("form", { class: "stack-compact" },
-    field("Título del sitio", input("title", seo.title, { disabled, required: true, maxlength: 120 })),
-    field("Descripción", area("description", seo.description, { disabled, required: true, maxlength: 320, rows: "3" })),
+    field("Título del sitio", input("title", seo.title, { disabled, required: true, maxlength: 96 })),
+    field("Descripción", area("description", seo.description, { disabled, maxlength: 255, rows: "3" })),
     field("Imagen al compartir", input("image", seo.image, { disabled, required: true, placeholder: "/images/og-cover.svg" })),
     ctx.canSite ? button("Guardar datos del sitio", { type: "submit", appearance: "secondary" }) : null);
   if (ctx.canSite) bindForm(seoForm, data => ctx.change("site.update", {

@@ -6,6 +6,7 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
   const source = draft?.snapshot.quarters[quarterId];
   if (!source) return;
   const quarter = structuredClone(source);
+  const site = section === "apariencia" ? draft.snapshot.site : undefined;
   const objectUrls = [];
   const attach = async (target, key, asset) => {
     if (!asset) return;
@@ -23,6 +24,37 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
     attach(quarter.introduction, "image", quarter.introduction?.imageAsset),
     ...quarter.lessons.map(lesson => attach(lesson, "image", lesson.imageAsset)),
   ]);
+
+  const draftArticles = {};
+  if (section === "biblioteca" || lessonId) {
+    const collections = [quarter.resources, ...quarter.lessons.flatMap(lesson => [
+      lesson.resources, ...lesson.days.map(day => day.resources),
+    ])];
+    let remainingBytes = 96 * 1024 * 1024;
+    const localPreviews = new Map();
+    for (const resource of collections.flatMap(list => list ?? [])) {
+      if (!resource.cmsManaged || !resource.sizeBytes || resource.sizeBytes > remainingBytes) continue;
+      try {
+        const blob = await ctx.draftRequest("preview-resource/" + resource.checksum);
+        remainingBytes -= blob.size;
+        if (resource.type === "article") {
+          draftArticles[resource.url] = await blob.text();
+          continue;
+        }
+        const url = URL.createObjectURL(blob);
+        objectUrls.push(url);
+        localPreviews.set(resource.url, url);
+        resource.url = url;
+      } catch {
+        // Published assets remain available from their original public path.
+      }
+    }
+    for (const lesson of quarter.lessons) {
+      for (const day of lesson.days) {
+        if (localPreviews.has(day.audio?.url)) day.audio.url = localPreviews.get(day.audio.url);
+      }
+    }
+  }
 
   const opener = document.activeElement;
   const iframe = el("iframe", {
@@ -43,7 +75,7 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
   function receive(event) {
     if (event.origin !== location.origin || event.source !== iframe.contentWindow) return;
     if (event.data?.type === "escuela:preview-ready") {
-      iframe.contentWindow.postMessage({ type: "escuela:preview", quarter, lessonId, dayId, section }, location.origin);
+      iframe.contentWindow.postMessage({ type: "escuela:preview", quarter, lessonId, dayId, section, draftArticles, site }, location.origin);
     }
     if (event.data?.type === "escuela:preview-opened") {
       clearTimeout(waiting);
