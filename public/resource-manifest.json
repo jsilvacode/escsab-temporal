@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
   "quarterId": "2026-q4",
-  "catalogChecksum": "sha256:d5750788b30d9e65d46b7bdefa6bff89a3a85911ea70bbc28e1b394b51ed66fa",
-  "resourceCount": 103,
-  "localResourceCount": 29,
+  "catalogChecksum": "sha256:a86e19560677c359c00537af0748fa85c24aa16aec42c9cd7206d3dc6ee5b7b0",
+  "resourceCount": 111,
+  "localResourceCount": 30,
   "resources": [
     {
       "id": "audio-01-domingo",
@@ -706,6 +706,76 @@
       "sizeBytes": 3314354
     },
     {
+      "id": "audio-11-domingo",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "domingo",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-DOMINGO.mp3",
+      "storage": "external",
+      "sizeBytes": 3344882
+    },
+    {
+      "id": "audio-11-jueves",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "jueves",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-JUEVES.mp3",
+      "storage": "external",
+      "sizeBytes": 3395570
+    },
+    {
+      "id": "audio-11-lunes",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "lunes",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-LUNES.mp3",
+      "storage": "external",
+      "sizeBytes": 5305010
+    },
+    {
+      "id": "audio-11-martes",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "martes",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-MARTES.mp3",
+      "storage": "external",
+      "sizeBytes": 3805682
+    },
+    {
+      "id": "audio-11-miercoles",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "miercoles",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-MIERCOLES.mp3",
+      "storage": "external",
+      "sizeBytes": 3604658
+    },
+    {
+      "id": "audio-11-sabado",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "sabado",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-SABADO.mp3",
+      "storage": "external",
+      "sizeBytes": 1814738
+    },
+    {
+      "id": "audio-11-viernes",
+      "type": "audio",
+      "role": "daily-audio",
+      "lessonNumber": 11,
+      "dayId": "viernes",
+      "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-11-VIERNES.mp3",
+      "storage": "external",
+      "sizeBytes": 3436178
+    },
+    {
       "id": "complementary-book-00",
       "type": "article",
       "role": "complementary-book-reading",
@@ -899,6 +969,16 @@
       "storage": "local",
       "checksum": "sha256:2e396e3fe90e5c5ce199c2ea9b8cd45cf983306a83f42dcdec83b4e4f5afb805",
       "sizeBytes": 21840209
+    },
+    {
+      "id": "ppt-12",
+      "type": "ppt",
+      "role": "weekly-presentation",
+      "lessonNumber": 12,
+      "url": "/recursos/2026-q4/ppt/leccion-12.pptx",
+      "storage": "local",
+      "checksum": "sha256:1f4b45b7769903438c6a3f88a9399bc0c0357b6d9f5150366e83c9c724aaa5bb",
+      "sizeBytes": 18002972
     },
     {
       "id": "reading-teacher-01",
