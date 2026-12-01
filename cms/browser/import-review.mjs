@@ -71,8 +71,8 @@ async function classifyChange(name, current, incoming, proposedHash, oldHash, sa
     return "add";
   }
   if (oldHash === proposedHash || sameOriginal && !oldHash) return "keep";
-  if (!excerpt(current) || name === "body" && !current.text && !current.blocks?.length && !current.images.length) return "add";
-  return oldHash && oldHash === await hash(current) ? "replace" : "conflict";
+  if (oldHash) return oldHash === await hash(current) ? "replace" : "conflict";
+  return excerpt(current) ? "conflict" : "add";
 }
 
 export async function compareImport(snapshot, job, assignments) {

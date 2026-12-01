@@ -153,4 +153,14 @@ test("la reimportación aplica el cambio de un día, protege el conflicto y recu
   assert.match(reading(restored, "lunes").contentMarkdown, /Lunes inicial/);
   assert.match(reading(restored, "martes").contentMarkdown, /Martes final en la fuente/);
   assert.equal(reading(restored, "jueves").contentMarkdown, "Nota propia del jueves.");
+
+  await app.edit("day.update", { quarterId, lessonId, dayId: "viernes", contentMarkdown: "" });
+  const withFriday = lessonHtml("Lunes inicial.", "Martes final en la fuente.")
+    .replace("Texto del viernes.", "Texto nuevo del viernes.");
+  const changedFriday = await app.reviewFile(lessonTarget, "leccion 1.html", withFriday);
+  const change = changedFriday.rows.find(row => row.label === "Viernes").fields.find(field => field.name === "body");
+  assert.equal(change.kind, "conflict", "Quitar el texto también cuenta como corrección manual");
+  assert.equal(change.before, "");
+  await changedFriday.save();
+  assert.equal(reading(await app.current(), "viernes").contentMarkdown, "");
 });
