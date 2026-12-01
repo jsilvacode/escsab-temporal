@@ -1,6 +1,6 @@
 import { hasDayReading } from "../../src/lib/editorialVisibility.mjs";
 import { applyChange } from "./catalog-model.mjs";
-import { sameEditorialValue } from "./publication-model.mjs";
+import { mergeEditorialSnapshot, sameEditorialValue } from "./publication-model.mjs";
 
 const quarterMetadata = ["title", "subtitle", "dateRange", "keyVerse", "coverImage", "coverImageAsset"];
 const introduction = ["description", "introduction"];
@@ -150,6 +150,29 @@ export function projectEditorialSelection(base, draft, ids) {
   for (const [id, piece] of pieces) if (selected.has(id)) piece.apply(output);
   output.years = [...new Set([...base.years, ...Object.values(output.quarters).map(quarter => quarter.year)])].sort((a, b) => a - b);
   return output;
+}
+
+export function reverseEditorialPublication(before, after, latest) {
+  const desired = structuredClone(before);
+  for (const entry of after.registry.quarters) {
+    const { id, catalog } = entry;
+    if (Object.hasOwn(before.quarters, id) || !Object.hasOwn(latest.quarters, id)) continue;
+    const live = latest.quarters[id];
+    const liveEntry = byId(latest.registry.quarters, id);
+    const stillNeeded = !sameEditorialValue(live, after.quarters[id])
+      || !sameEditorialValue(liveEntry, entry)
+      || latest.registry.activeCatalog === catalog || latest.registry.scheduledActivation?.quarterId === id;
+    if (!stillNeeded) continue;
+
+    // A later publication reused the quarter created by this one. Revert the
+    // selected editorial content but keep the calendar that later edits need.
+    desired.quarters[id] = emptyQuarter(before, after.quarters[id]);
+    desired.registry.quarters.push(structuredClone(entry));
+    desired.registry.quarters.sort((a, b) => a.id.localeCompare(b.id));
+    if (!desired.years.includes(live.year)) desired.years.push(live.year);
+    desired.years.sort((a, b) => a - b);
+  }
+  return mergeEditorialSnapshot(after, desired, latest);
 }
 
 export function releasePages(snapshot, pieces) {

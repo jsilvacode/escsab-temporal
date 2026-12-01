@@ -1,6 +1,8 @@
 import { chileDate, localResourceUrls, publicationIssues, resourceAssetUrls, snapshotFiles, snapshotFromDocuments } from "../lib/catalog-model.mjs";
 import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot } from "../lib/publication-model.mjs";
 
+import { reverseEditorialPublication } from "../lib/editorial-selection.mjs";
+
 export const repository = "jsilvacode/escsab-temporal";
 const githubOrigin = "https://api.github.com";
 const encoder = new TextEncoder();
@@ -81,7 +83,9 @@ export function githubClient(token, fetcher = fetch) {
     const main = (await call("/git/ref/heads/main")).object.sha;
     const [commit, latest] = await Promise.all([call("/git/commits/" + main), readSnapshot(main)]);
     const editorial = includeDrafts ? snapshot : publishableSnapshot(snapshot, base);
-    const merged = mergeEditorialSnapshot(base, editorial, latest);
+    const merged = restoreFrom && includeDrafts
+      ? reverseEditorialPublication(editorial, base, latest)
+      : mergeEditorialSnapshot(base, editorial, latest);
     const schedule = merged.registry.scheduledActivation;
     if (restoreFrom && schedule?.date <= chileDate() &&
       JSON.stringify(schedule) !== JSON.stringify(latest.registry.scheduledActivation)) {

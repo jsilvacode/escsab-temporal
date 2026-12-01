@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createBrowserRequest } from "../browser/transport.mjs";
 import { applyChange, applyDueActivation, loadSnapshot, publicationIssues, resourceAssetUrls } from "../lib/catalog.mjs";
-import { pendingEditorialPieces, projectEditorialSelection, releasePages } from "../lib/editorial-selection.mjs";
+import { pendingEditorialPieces, projectEditorialSelection, releasePages, reverseEditorialPublication } from "../lib/editorial-selection.mjs";
 import { mergeEditorialSnapshot } from "../lib/publication-model.mjs";
 import { readerQuarter } from "../../src/lib/editorialVisibility.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
@@ -183,4 +183,17 @@ test("las citas con coma conservan el capítulo y los rangos pueden pasar al sig
   const spans = findBibleReferenceMatches("Dan. 7:13, 22; Mateo 6:19-7:9.");
   assert.deepEqual(spans.map(({ reference }) => [reference.chapter, reference.verseStart]), [[7, 13], [7, 22], [6, 19]]);
   assert.deepEqual(spans.at(-1).reference.crossChapter, { chapter: 7, verseEnd: 9 });
+});
+
+test("revertir la introducción que creó el trimestre conserva una lección publicada después", () => {
+  const base = loadSnapshot(root);
+  const draft = introAndLesson(base);
+  const withIntro = projectEditorialSelection(base, draft, [intro]);
+  const withLesson = projectEditorialSelection(withIntro, draft, [lessonPiece]);
+  const reverted = reverseEditorialPublication(base, withIntro, withLesson);
+  assert.equal(reverted.quarters[quarterId].description, "");
+  assert.equal(reverted.quarters[quarterId].lessons[0].title, "Lectura de prueba");
+  assert.equal(readerQuarter(reverted.quarters[quarterId], true).lessons[0].days.length, 7);
+  assert.equal(reverted.registry.activeCatalog, base.registry.activeCatalog);
+  assert.deepEqual(reverseEditorialPublication(base, withIntro, withIntro), base);
 });

@@ -8,6 +8,7 @@ import { HttpError, json, readForm, readJson, requireCondition } from "./lib/htt
 import { downloadImportSource } from "./lib/ingest-remote.mjs";
 import { publicCatalog } from "./lib/public-catalog.mjs";
 import { mergeEditorialSnapshot, publishableSnapshot } from "./lib/publication-model.mjs";
+import { reverseEditorialPublication } from "./lib/editorial-selection.mjs";
 import { buildEditorialSite, sendPreviewFile, snapshotDigest } from "./lib/releases.mjs";
 import { sha256 } from "./lib/store.mjs";
 import { scanIndexes } from "./sync-indexes.mjs";
@@ -240,7 +241,7 @@ export async function createSandbox({ root = project, dataDir = join(root, "arti
         const before = versionFor(version?.parent);
         requireCondition(before, 404, "El historial ya no conserva la versión anterior.");
         const live = latest().snapshot;
-        const next = structuredClone(mergeEditorialSnapshot(version.snapshot, before.snapshot, live));
+        const next = reverseEditorialPublication(before.snapshot, version.snapshot, live);
         const schedule = next.registry.scheduledActivation;
         if (schedule?.date <= chileDate(now()) && JSON.stringify(schedule) !== JSON.stringify(live.registry.scheduledActivation)) {
           delete next.registry.scheduledActivation;
