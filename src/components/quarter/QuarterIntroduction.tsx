@@ -34,7 +34,7 @@ export function QuarterIntroduction({ quarter }: { quarter: IntroQuarter }) {
           <h3 className="manuscript-subtitle">{intro.subtitle || quarter.title}</h3>
           {intro.image && <img className="manuscript-image" src={intro.image} alt={intro.imageAlt || ("Imagen de la introducción: " + (intro.subtitle || quarter.title))} loading="lazy" />}
           {paragraphs.filter(part => part.trim()).map((paragraph, index) => (
-            <ManuscriptReader key={index} text={paragraph.trim()} />
+            <ManuscriptReader key={index} text={paragraph.trim()} images={intro.readingImages} />
           ))}
           {byline && <p className="manuscript-author">{byline}</p>}
           {biography && <p>{biography}</p>}

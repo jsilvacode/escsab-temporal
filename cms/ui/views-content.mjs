@@ -1,7 +1,7 @@
 import { inLibrary, quarterResourceList } from "../../src/lib/resourcePlacements.ts";
 import {
   actionLink, area, bindForm, button, card, checkbox, el, empty, field, input,
-  readingPreview, referencesList, select, setFeedback, status, table, confirmDialog,
+  readingPreview, referencesList, select, setFeedback, status, table, confirmDialog, trackSubmission,
 } from "./dom.mjs";
 import { showEditorialPreview } from "./editorial-preview.mjs";
 import { openContextImport } from "./context-import.mjs";
@@ -394,6 +394,65 @@ async function uploadImage(ctx, file) {
   return response.asset.id;
 }
 
+function restoreReadingButton(ctx, target) {
+  const key = target.contentType === "quarter-introduction" ? target.quarterId + "/intro"
+    : [target.quarterId, target.lessonId, target.dayId].join("/");
+  if (!ctx.canEdit || !ctx.importVersions.includes(key)) return null;
+  return button("Recuperar antes de la última importación", {
+    appearance: "secondary small",
+    onClick: async event => {
+      const control = event.currentTarget;
+      if (!await confirmDialog("Recuperar versión anterior",
+        "Se recuperará la lectura de esta ficha tal como estaba antes de la última importación.", "Recuperar")) return;
+      control.disabled = true;
+      try {
+        if (!await ctx.saveEditing()) return;
+        const result = await ctx.lifecycle("restore-import", target);
+        ctx.notify(result.missingImages ? "Lectura recuperada. Puedes adjuntar las imágenes pendientes desde la ficha." : "Versión anterior recuperada.");
+      } catch (error) {
+        ctx.notify(error.message, "error");
+      } finally {
+        control.disabled = false;
+      }
+    },
+  });
+}
+
+function editReadingImages(ctx, target, images) {
+  if (!privateEditing(ctx) || !images?.length) return null;
+  const missing = images.filter(image => !image.asset).length;
+  return el("details", { class: "card disclosure", open: missing > 0 },
+    el("summary", {}, "Imágenes del texto" + (missing ? " · " + missing + (missing === 1 ? " pendiente" : " pendientes") : "")),
+    el("ul", { class: "stack-compact list" }, images.map(image => {
+      const picker = input("", "", { type: "file", accept: ".png,.jpg,.jpeg,.gif,.webp", hidden: true });
+      const label = (image.asset ? "Cambiar " : "Adjuntar ") + image.name;
+      const action = button(label, { appearance: "secondary small", onClick: () => picker.click() });
+      const status = el("span", { class: "small muted", "aria-live": "polite" }, image.asset ? "Guardada" : "Pendiente");
+      const preview = image.asset && el("img", { class: "inline-image-thumb", alt: "", hidden: true, src: image.asset.url });
+      if (preview) void hydrateImage(ctx, preview, image.asset).then(() => { preview.hidden = false; });
+      picker.addEventListener("change", () => {
+        const file = picker.files[0];
+        picker.value = "";
+        if (!file) return;
+        void trackSubmission(async () => {
+          action.disabled = true;
+          try {
+            if (!await ctx.saveEditing()) return;
+            status.textContent = "Guardando…";
+            const assetId = await uploadImage(ctx, file);
+            await ctx.change("reading-image.attach", { ...target, imageId: image.id, assetId }, "Imagen incorporada a la lectura.");
+          } catch (error) {
+            status.textContent = "La imagen sigue pendiente de cambio.";
+            ctx.notify(error.message, "error");
+          } finally {
+            action.disabled = false;
+          }
+        });
+      });
+      return el("li", { class: "row" }, preview, el("strong", {}, image.name), status, ctx.canEdit ? [action, picker] : null);
+    })));
+}
+
 function editorField(label, control, editable) {
   const insert = (prefix, suffix = "") => {
     const start = control.selectionStart;
@@ -457,7 +516,9 @@ function quarterIntroduction(ctx, quarter) {
     }, "Introducción guardada.", { background });
     image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.introduction?.imageAsset);
   }, { autosave: privateEditing(ctx) });
-  return card("Introducción", form);
+  return el("div", { class: "stack" }, card("Introducción", form, {
+    action: restoreReadingButton(ctx, { quarterId: quarter.id, contentType: "quarter-introduction" }),
+  }), editReadingImages(ctx, { quarterId: quarter.id }, intro.readingImages));
 }
 
 function lessonDetails(ctx, quarter, lesson) {
@@ -537,7 +598,9 @@ function editDay(ctx, quarter, lesson, day) {
     "Origen: ", origin.name ?? origin.file ?? origin.originUrl ?? origin.url ?? origin.kind ?? "archivo importado",
     origin.location ? " · " + origin.location : "") : null;
   return el("div", { class: "editor-grid" },
-    card(day.dayName ?? day.id, form, { caption: lessonLabel(lesson) }),
+    el("div", { class: "stack" }, card(day.dayName ?? day.id, form, { caption: lessonLabel(lesson),
+      action: restoreReadingButton(ctx, { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id }),
+    }), editReadingImages(ctx, { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id }, day.readingImages)),
     el("div", { class: "stack" },
       card("Vista de lectura", el("div", { class: "stack-compact" }, versePreview, preview, provenance)),
       card("Referencias bíblicas", refs, { action: refsButton })));

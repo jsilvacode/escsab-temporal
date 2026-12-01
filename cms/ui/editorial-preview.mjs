@@ -25,6 +25,24 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
     ...quarter.lessons.map(lesson => attach(lesson, "image", lesson.imageAsset)),
   ]);
 
+  const selected = quarter.lessons.find(lesson => lesson.id === lessonId);
+  const readings = [
+    ...(selected?.days ?? []), quarter.introduction,
+    ...quarter.lessons.filter(lesson => lesson !== selected).flatMap(lesson => lesson.days),
+  ];
+  let remainingImageBytes = 96 * 1024 * 1024;
+  const previews = new Map();
+  for (const image of readings.flatMap(reading => reading?.readingImages ?? [])) {
+    const asset = image.asset;
+    if (!asset) continue;
+    if (!previews.has(asset.sha256) && asset.sizeBytes <= remainingImageBytes) {
+      await attach(asset, "url", asset);
+      if (asset.url.startsWith("blob:")) remainingImageBytes -= asset.sizeBytes;
+      previews.set(asset.sha256, asset.url);
+    }
+    if (previews.has(asset.sha256)) asset.url = previews.get(asset.sha256);
+  }
+
   const draftArticles = {};
   if (section === "biblioteca" || lessonId) {
     const collections = [quarter.resources, ...quarter.lessons.flatMap(lesson => [

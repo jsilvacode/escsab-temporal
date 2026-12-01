@@ -71,7 +71,7 @@ export function DailyReading({ lesson, quarterId, day, previousDay, nextDay, fri
   const references = day.studyReferences ?? [];
   const lines = useMemo(() => (day.contentMarkdown ?? "").split("\n").filter(Boolean), [day.contentMarkdown]);
   const groups = useMemo(() => groupReadingLines(lines), [lines]);
-  const render = (text: string) => <InlineReading text={text} referenceText={part => findReferences(part, references, setActiveReference)} />;
+  const render = (text: string) => <InlineReading text={text} images={day.readingImages} referenceText={part => findReferences(part, references, setActiveReference)} />;
   const fridayInvitationIndex = useMemo(
     () => day.id !== "viernes" ? -1 : day.fridayReadingAnchor
       ? lines.findIndex(line => line === day.fridayReadingAnchor)

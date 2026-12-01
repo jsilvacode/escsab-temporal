@@ -50,7 +50,7 @@ export async function ingestItem(input, options = {}) {
   const result = { name, kind, sha256: checksum(bytes), ...(originUrl && { originUrl }) };
   await options.onOriginal?.({ ...result, bytes });
 
-  const extracted = await extractContent({ kind, bytes, name, url, contentType }, extractPdf);
+  const extracted = await extractContent({ kind, bytes, name, url, contentType }, extractPdf, options.onReadingImage);
   return { ...result, ...extracted };
 }
 

@@ -1,3 +1,4 @@
+import { compareImport, importPieceKey, importVersion, restoreImportVersion } from "./import-review.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
 import { applyChange, chileDate, listQuarters, publicationIssues, resourceAssetUrls } from "../lib/catalog-model.mjs";
 import { adventechLessonUrls, lessonIndexLinks } from "../lib/ingest-text.mjs";
@@ -5,7 +6,7 @@ import { assignImportedFragment, importDestination, referenceLabels } from "../l
 import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot, sameEditorialValue } from "../lib/publication-model.mjs";
 import { pendingEditorialPieces, projectEditorialSelection, releasePages } from "../lib/editorial-selection.mjs";
 import { githubClient, repository } from "./github.mjs";
-import { analyzeSource, downloadSource, prepareAsset, publicSource } from "./import.mjs";
+import { analyzeSource, downloadSource, prepareAsset, publicSource, readingImageCapture } from "./import.mjs";
 import { sandboxClient } from "./sandbox.mjs";
 import { digest, openVault } from "./vault.mjs";
 
@@ -56,6 +57,7 @@ function description(state) {
     pieces: state.staging ? pendingEditorialPieces(state.draft.base, state.draft.snapshot) : [],
     commit: state.draft.commit,
     canUndoEdit: state.previousEdit?.version === state.draft.version && !pending(state.publication),
+    importVersions: Object.keys(state.importVersions ?? {}),
   };
 }
 
@@ -118,6 +120,7 @@ function assignSuggestions(result, snapshot, target, hint) {
     const earlier = grouped.get(key);
     if (earlier) {
       earlier.text += "\n\n" + fragment.text;
+      if (fragment.readingImages) (earlier.readingImages ??= []).push(...fragment.readingImages);
       earlier.referenceSuggestions = referenceLabels(earlier.text);
       return [];
     }
@@ -127,7 +130,7 @@ function assignSuggestions(result, snapshot, target, hint) {
   });
 }
 
-async function buildJob(vault, sources, download, snapshot, target) {
+async function buildJob(vault, sources, download, snapshot, target, captureImage) {
   const items = [];
   const queue = [...sources];
   for (const source of queue) {
@@ -147,7 +150,7 @@ async function buildJob(vault, sources, download, snapshot, target) {
       if (source.file?.size > 24 * 1024 * 1024) throw new Error("El archivo supera los 24 MB. Divídelo antes de subirlo.");
       const prepared = source.url ? await download(source.url)
         : { name: source.name, bytes: source.file ? new Uint8Array(await source.file.arrayBuffer()) : encoder.encode(source.text) };
-      const result = await analyzeSource(prepared, remember);
+      const result = await analyzeSource(prepared, remember, captureImage);
       assignSuggestions(result, snapshot, target, source.hint);
       items.push({ name: result.name, result, original, status: "ready" });
     } catch (error) {
@@ -159,27 +162,81 @@ async function buildJob(vault, sources, download, snapshot, target) {
     status: failures ? failures === items.length ? "failed" : "partial" : "ready" };
 }
 
-function applied(state, job, assignments) {
-  if (!Array.isArray(assignments) || !assignments.length || assignments.length > 105) throw new Error("Selecciona los fragmentos que quieres guardar.");
-  const targets = new Set();
-  let snapshot = state.draft.snapshot;
-  for (const assignment of assignments) {
-    const key = assignment.contentType === "quarter-introduction"
-      ? assignment.quarterId + "/introduction"
-      : [assignment.quarterId, assignment.lessonId, assignment.dayId].join("/");
-    if (targets.has(key)) throw new Error("Asigna un solo fragmento a cada destino.");
-    targets.add(key);
-    snapshot = assignImportedFragment(snapshot, job, assignment);
+async function cachePreviousImages(vault, images) {
+  for (const { asset } of images ?? []) {
+    if (!asset || !/^\/images\/editorial\/\d{4}-q[1-4]\/lectura-[a-f0-9]{12}\.(?:png|jpe?g|gif|webp)$/.test(asset.url)) continue;
+    try {
+      await vault.getAsset(asset.sha256);
+      continue;
+    } catch { /* Check the published copy when working from another browser. */ }
+    try {
+      const response = await fetch(asset.url, { cache: "no-store", signal: AbortSignal.timeout(5_000) });
+      if (!response.ok || Number(response.headers.get("Content-Length")) > asset.sizeBytes) continue;
+      const bytes = new Uint8Array(await response.arrayBuffer());
+      if (bytes.length === asset.sizeBytes && await digest(bytes) === asset.sha256) await vault.putAsset(bytes, asset.sha256);
+    } catch { /* Text remains recoverable when the old image is unavailable. */ }
   }
-  return changeDraft(state, snapshot, "import.applied", assignments.length + " día(s)");
+}
+
+async function applied(state, job, { assignments, review, choices }, vault) {
+  const comparison = await compareImport(state.draft.snapshot, job, assignments);
+  const replacements = new Map();
+  if (review) {
+    if (!Array.isArray(choices) || choices.length > 105) throw new Error("Revisa las lecturas antes de guardar.");
+    for (const row of choices) {
+      if (typeof row?.key !== "string" || !Array.isArray(row.fields)) throw new Error("Revisa las lecturas antes de guardar.");
+      replacements.set(row.key, new Set(row.fields));
+    }
+  }
+  let snapshot = state.draft.snapshot;
+  const previous = { ...state.importVersions };
+  let changed = 0;
+  for (const row of comparison) {
+    const preserve = review ? row.fields.filter(field => field.kind === "keep" ||
+      field.kind === "conflict" && !replacements.get(row.key)?.has(field.name)).map(field => field.name) : [];
+    if (review && row.fields.every(field => preserve.includes(field.name))) continue;
+    const updated = assignImportedFragment(snapshot, job, row.data, { preserve, fingerprints: row.fingerprints });
+    if (sameEditorialValue(snapshot, updated)) continue;
+    const before = importVersion(snapshot, row.scope);
+    const after = importVersion(updated, row.scope);
+    const { contentSource: _old, ...oldReading } = before.reading;
+    const { contentSource: _new, ...newReading } = after.reading;
+    if (!sameEditorialValue({ ...before, reading: oldReading }, { ...after, reading: newReading })) {
+      const nextAssets = new Set(after.reading.readingImages?.map(image => image.asset?.sha256));
+      await cachePreviousImages(vault, before.reading.readingImages?.filter(image => image.asset && !nextAssets.has(image.asset.sha256)));
+      delete previous[row.key];
+      previous[row.key] = { scope: row.scope, before, appliedLessonTitle: after.lessonTitle };
+    }
+    snapshot = updated;
+    ++changed;
+  }
+  if (changed) state.importVersions = Object.fromEntries(Object.entries(previous).slice(-120));
+  return { ...changeDraft(state, snapshot, "import.applied", changed + " lectura(s)"), imported: changed };
+}
+
+async function recoverImport(state, data, vault) {
+  const key = importPieceKey(data);
+  const record = state.importVersions?.[key];
+  if (!record) throw new Error("Esta ficha no tiene una versión anterior de importación en este navegador.");
+  const copy = structuredClone(record);
+  const published = new Map(resourceAssetUrls(state.draft.base).map(asset => [asset.url, asset.sha256]));
+  let missingImages = 0;
+  for (const image of copy.before.reading.readingImages ?? []) {
+    if (!image.asset || published.get(image.asset.url) === image.asset.sha256) continue;
+    try { await vault.getAsset(image.asset.sha256); }
+    catch { delete image.asset; ++missingImages; }
+  }
+  const snapshot = restoreImportVersion(state.draft.snapshot, copy);
+  delete state.importVersions[key];
+  return { ...changeDraft(state, snapshot, "import.restored", key), missingImages };
 }
 
 function edit(state, { action, data }) {
   let snapshot = state.draft.snapshot;
-  if (action === "day.update" && data.importJobId) {
-    snapshot = assignImportedFragment(snapshot, getJob(state, data.importJobId), {
-      ...data, item: data.importItem, fragment: data.importFragment,
-    });
+  if (action === "reading-image.attach") {
+    const asset = Object.hasOwn(state.assets, data.assetId) && state.assets[data.assetId];
+    if (asset?.kind !== "image") throw new Error("Selecciona una imagen PNG, JPG, GIF o WebP.");
+    snapshot = applyChange(snapshot, action, { ...data, asset });
   } else if (action === "resource.upsert") {
     const { assetId, asset: _asset, sourceUrl: _sourceUrl, ...fields } = data;
     if (assetId) {
@@ -200,7 +257,7 @@ function edit(state, { action, data }) {
       fields.introduction = { ...data.introduction, studyReferences: referenceLabels(fields.description).slice(0, 150) };
     }
     if (fields.introduction) {
-      const { imageAssetId, imageAsset: _imageAsset, ...introduction } = fields.introduction;
+      const { imageAssetId, imageAsset: _imageAsset, readingImages: _readingImages, ...introduction } = fields.introduction;
       if (imageAssetId) {
         introduction.imageAsset = Object.hasOwn(state.assets, imageAssetId) && state.assets[imageAssetId];
         if (!introduction.imageAsset) throw new Error("Carga otra vez la imagen antes de guardar.");
@@ -216,7 +273,7 @@ function edit(state, { action, data }) {
     }
     snapshot = applyChange(snapshot, action, fields);
   } else {
-    const { contentSource: _source, ...fields } = data;
+    const { contentSource: _source, readingImages: _readingImages, ...fields } = data;
     if (action === "day.update" && typeof fields.contentMarkdown === "string" && !fields.studyReferences) {
       fields.studyReferences = referenceLabels(fields.contentMarkdown).slice(0, 150);
     }
@@ -474,7 +531,15 @@ export async function createBrowserRequest({
         }
         return saved(description(state));
       }
-      if (action === "change" && method === "POST") return saved(edit(state, data));
+      if (action === "restore-import" && method === "POST") return saved(await recoverImport(state, data, vault));
+      if (action === "change" && method === "POST") {
+        const { action, data: fields } = data;
+        if (action === "day.update" && fields.importJobId) {
+          const assignments = [{ ...fields, item: fields.importItem, fragment: fields.importFragment }];
+          return saved(await applied(state, getJob(state, fields.importJobId), { assignments }, vault));
+        }
+        return saved(edit(state, data));
+      }
       if (action === "assets" && method === "POST") {
         const { bytes, ...format } = await prepareAsset(data, download);
         const checksum = await digest(bytes);
@@ -484,7 +549,11 @@ export async function createBrowserRequest({
         return saved({ asset });
       }
       if (action === "import" && method === "POST") {
-        if (operation === "apply") return saved(applied(state, getJob(state, jobId), data.assignments));
+        if (operation === "review") {
+          const rows = await compareImport(state.draft.snapshot, getJob(state, jobId), data.assignments);
+          return value({ rows: rows.map(({ key, label, fields }) => ({ key, label, fields })) });
+        }
+        if (operation === "apply") return saved(await applied(state, getJob(state, jobId), data, vault));
         const snapshot = state.draft.snapshot;
         const target = jobId === "adventech" ? data.target : data.has("target") ? JSON.parse(data.get("target")) : undefined;
         const elementLevel = { introduction: "quarter", quarter: "quarter", lesson: "week", day: "day" };
@@ -495,7 +564,8 @@ export async function createBrowserRequest({
           throw new Error("Selecciona la introducción, la lección completa o el día que quieras importar.");
         }
         const sources = jobId === "adventech" ? adventechLessonUrls(data).map(url => ({ name: url, url })) : importInputs(data, target);
-        const job = await buildJob(vault, sources, download, snapshot, target);
+        const attachments = data instanceof FormData ? data.getAll("readingImages").filter(file => file instanceof File && file.size) : [];
+        const job = await buildJob(vault, sources, download, snapshot, target, readingImageCapture(attachments, vault));
         state.jobs = [job, ...state.jobs].slice(0, 30);
         return saved({ job });
       }

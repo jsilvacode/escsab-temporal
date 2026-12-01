@@ -52,14 +52,54 @@ export async function downloadSource(value) {
   return { bytes, url, contentType: response.headers.get("Content-Type") ?? "" };
 }
 
-export async function analyzeSource(source, persistOriginal) {
+export async function analyzeSource(source, persistOriginal, captureImage) {
   const { bytes, url, contentType = "", name = originalName(url?.pathname, "Documento") } = source;
   if (!bytes.length || bytes.length > MAX_IMPORT_BYTES) throw new Error("El original debe tener contenido y pesar hasta 24 MB.");
   const { extractPdf } = await import("./pdf.mjs");
   const kind = detectType(url?.pathname ?? name, bytes, adventechPath(url ?? {}) ? "adventech" : "auto", contentType);
   const result = { kind, name, sha256: await digest(bytes), ...(url && { originUrl: url.href }) };
   await persistOriginal?.(bytes, result.sha256);
-  return { ...result, ...await extractContent({ kind, bytes, name, url, contentType }, extractPdf) };
+  return { ...result, ...await extractContent({ kind, bytes, name, url, contentType }, extractPdf, captureImage) };
+}
+
+export function readingImageCapture(files, vault) {
+  const byName = new Map();
+  if (files.length > 40 || files.reduce((sum, file) => sum + file.size, 0) > 64 * 1024 * 1024) {
+    throw new Error("Adjunta hasta 40 imágenes y un máximo de 64 MB en total.");
+  }
+  for (const file of files) {
+    const name = originalName(file.name, "").normalize("NFC").toLowerCase();
+    byName.set(name, byName.has(name) ? null : file);
+  }
+  const stored = new Map();
+  return async ({ name, base64 }) => {
+    const key = name.normalize("NFC").toLowerCase();
+    if (!base64 && !byName.get(key)) {
+      return byName.has(key) ? { issue: "Hay dos adjuntos con este nombre. Elige el archivo desde la ficha." } : undefined;
+    }
+    if (!base64 && stored.has(key)) return stored.get(key);
+    let bytes, format;
+    try {
+      if (base64) {
+        const encoded = base64.replace(/\s/g, "");
+        if (encoded.length > Math.ceil(8 * 1024 * 1024 / 3) * 4) throw new Error("La imagen incrustada supera los 8 MB.");
+        bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0));
+      } else {
+        const file = byName.get(key);
+        if (file.size > MAX_ASSET_BYTES) throw new Error("La imagen supera los 32 MB.");
+        bytes = new Uint8Array(await file.arrayBuffer());
+      }
+      format = assetFormat(name, bytes);
+      if (format.kind !== "image") throw new Error("El archivo no es una imagen compatible.");
+    } catch {
+      return { issue: "No pudimos leer esta imagen. Adjunta un PNG, JPG, GIF o WebP desde la ficha." };
+    }
+    const sha256 = await digest(bytes);
+    await vault.putAsset(bytes, sha256);
+    const asset = { asset: { ...format, sha256 } };
+    if (!base64) stored.set(key, asset);
+    return asset;
+  };
 }
 
 export async function prepareAsset(form, download = downloadSource) {

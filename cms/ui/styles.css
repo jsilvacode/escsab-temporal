@@ -321,3 +321,20 @@ dialog::backdrop { background: rgba(11,29,51,.62); }
 @media (min-width: 781px) {
   .sidebar-top .button.mobile-menu { display: none; }
 }
+
+.inline-image-thumb {
+  width: 76px;
+  height: 52px;
+  object-fit: contain;
+}
+
+.import-difference pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 14rem;
+  overflow: auto;
+  font: inherit;
+  padding: 0.65rem;
+  border-radius: 6px;
+  background: var(--paper);
+}

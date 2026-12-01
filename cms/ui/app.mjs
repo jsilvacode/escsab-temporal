@@ -175,6 +175,7 @@ function assignDraft(data) {
   state.pieces = data.pieces ?? [];
   state.commit = data.commit;
   state.canUndoEdit = data.canUndoEdit;
+  state.importVersions = data.importVersions ?? [];
   state.release = data.release ?? data.draft.release ?? null;
 }
 
@@ -252,6 +253,7 @@ function makeContext() {
     connected: state.dashboard?.connected, connection: state.dashboard?.connection, commit: state.commit,
     pieces: state.pieces ?? [], revisions: state.dashboard?.revisions ?? [], publish: startPublication,
     currentDraft: () => state.draft, saveEditing: saveEditorialForms, canUndoEdit: state.canUndoEdit,
+    importVersions: state.importVersions ?? [],
     editing: draft?.status === "editing", canEdit: capabilities.edit && draft?.status === "editing" && (capabilities.manage || ownDraft),
     canSite: capabilities.manageSite && draft?.status === "editing", selection: state.selection,
     request, draftRequest, navigate, change, lifecycle, render,

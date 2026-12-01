@@ -1,3 +1,4 @@
+import { readingImageIds } from "../../src/lib/readingImages.mjs";
 import { parse, parseFragment } from "parse5";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
 import { extensionOf, originalName } from "./file-names.mjs";
@@ -26,6 +27,7 @@ const MAX_TEXT_BYTES = 1024 * 1024;
 const MAX_FRAGMENT_SIZE = 48_000;
 const MAX_RESULT_SIZE = 500_000;
 const MAX_FRAGMENTS = 180;
+const MAX_READING_IMAGES = 40;
 export const KINDS = new Set(["auto", "pdf", "html", "markdown", "text", "url", "adventech"]);
 const ADVENTECH_HOST = "raw.githubusercontent.com";
 const ADVENTECH_PREFIX = "https://" + ADVENTECH_HOST + "/Adventech/sabbath-school-lessons/stage/src/es";
@@ -186,14 +188,54 @@ function linkLabel(text) {
   return text.trim().replace(/[\[\]]/g, "").replace(/\s+/g, " ").slice(0, 500);
 }
 
-function htmlTableToMarkdown(table, depth, skipNodes, origin) {
+function readingImageAddress(raw, media) {
+  const src = raw?.trim();
+  const address = editorialAddress(src, media?.origin);
+  if (address || !src || !media?.captureImage) return address;
+  if (media.images.length >= MAX_READING_IMAGES) {
+    media.ignoredImages = true;
+    return undefined;
+  }
+  const embedded = /^data:image\/(png|jpe?g|gif|webp);base64,([\s\S]+)$/i.exec(src);
+  let name;
+  if (embedded) {
+    const extension = embedded[1].toLowerCase().replace("jpeg", "jpg");
+    name = "imagen-incrustada-" + (media.images.length + 1) + "." + extension;
+  } else if (!/^(?:[a-z][a-z\d+.-]*:|\/\/|#)/i.test(src)) {
+    const path = src.split(/[?#]/)[0];
+    let decoded = path;
+    try { decoded = decodeURIComponent(path); } catch { /* Use the visible filename. */ }
+    name = originalName(decoded, "");
+  }
+  if (!name || !/\.(?:png|jpe?g|gif|webp)$/i.test(name)) return undefined;
+  const id = "imagen-" + (media.images.length + 1);
+  media.images.push({ id, name, ...(embedded && { base64: embedded[2] }) });
+  return "cms-imagen:" + id;
+}
+
+async function attachReadingImages(fragments, media) {
+  const used = new Set(fragments.flatMap(fragment => [...readingImageIds(fragment.text)]));
+  const images = new Map();
+  for (const image of media.images) {
+    if (!used.has(image.id)) continue;
+    const { id, name } = image;
+    const result = await media.captureImage(image);
+    images.set(id, { id, name, ...result });
+  }
+  for (const fragment of fragments) {
+    const entries = [...readingImageIds(fragment.text)].map(id => images.get(id)).filter(Boolean);
+    if (entries.length) fragment.readingImages = entries;
+  }
+}
+
+function htmlTableToMarkdown(table, depth, skipNodes, media) {
   const rows = [];
   function visit(node) {
     if (node !== table && node.tagName === "table" || hidden(node)) return;
     if (node.tagName === "tr") {
       const cells = (node.childNodes ?? []).filter(cell => ["td", "th"].includes(cell.tagName));
       if (cells.length) rows.push(cells.map(cell =>
-        htmlNodeToText(cell, false, depth + 1, skipNodes, origin).trim().replace(/\s+/g, " ").replaceAll("|", "\\|")));
+        htmlNodeToText(cell, false, depth + 1, skipNodes, media).trim().replace(/\s+/g, " ").replaceAll("|", "\\|")));
       return;
     }
     for (const child of node.childNodes ?? []) visit(child);
@@ -205,25 +247,25 @@ function htmlTableToMarkdown(table, depth, skipNodes, origin) {
   return "\n\n" + [format(rows[0]), format(Array(columns).fill("---")), ...rows.slice(1).map(format)].join("\n") + "\n\n";
 }
 
-function htmlNodeToText(node, preserveLines, depth = 0, skipNodes = new Set(), origin) {
+function htmlNodeToText(node, preserveLines, depth = 0, skipNodes = new Set(), media) {
   if (skipNodes.has(node) || depth > 180 || hidden(node) || DROP_TAGS.has(node.tagName)) return "";
   if (node.nodeName === "#text") {
     return preserveLines ? node.value : node.value.replace(/\s+/g, " ");
   }
   const tag = node.tagName ?? "";
   if (node.attrs?.some(item => item.name === "class" && item.value.split(/\s+/).includes("blank-line"))) return "____";
-  if (tag === "table") return htmlTableToMarkdown(node, depth, skipNodes, origin);
+  if (tag === "table") return htmlTableToMarkdown(node, depth, skipNodes, media);
   if (tag === "br") return "\n";
   if (tag === "hr") return "\n\n";
   if (tag === "img") {
     const attrs = Object.fromEntries((node.attrs ?? []).map(({ name, value }) => [name, value]));
-    const address = editorialAddress(attrs.src, origin);
+    const address = readingImageAddress(attrs.src, media);
     const alt = linkLabel(attrs.alt ?? "");
     return address ? "![" + alt + "](" + address + ")" : alt;
   }
-  const content = (node.childNodes ?? []).map(child => htmlNodeToText(child, preserveLines, depth + 1, skipNodes, origin)).join("");
+  const content = (node.childNodes ?? []).map(child => htmlNodeToText(child, preserveLines, depth + 1, skipNodes, media)).join("");
   if (tag === "a" && content.trim() && !findBibleReferenceMatches(content).length && !content.startsWith("![")) {
-    const address = editorialAddress(node.attrs?.find(({ name }) => name === "href")?.value, origin);
+    const address = editorialAddress(node.attrs?.find(({ name }) => name === "href")?.value, media?.origin);
     if (address) return "[" + linkLabel(content) + "](" + address + ")";
   }
   if (tag === "strong" || tag === "b") return content.trim() ? "**" + content.trim() + "**" : content;
@@ -250,7 +292,9 @@ function tidyMarkdown(value) {
 function htmlDocument(text) {
   const document = parse(text, { scriptingEnabled: false });
   const source = findTag(document, "main") ?? findTag(document, "body") ?? document;
-  const title = findTag(document, "title");
+  const root = document.childNodes?.find(node => node.tagName === "html");
+  const head = root?.childNodes.find(node => node.tagName === "head");
+  const title = head?.childNodes.find(node => node.tagName === "title");
   const heading = findTag(source, "h1");
   return {
     document, source,
@@ -259,15 +303,15 @@ function htmlDocument(text) {
   };
 }
 
-function htmlToMarkdown(text, origin) {
+function htmlToMarkdown(text, media) {
   const { source } = htmlDocument(text);
-  return tidyMarkdown(htmlNodeToText(source, false, 0, new Set(), origin));
+  return tidyMarkdown(htmlNodeToText(source, false, 0, new Set(), media));
 }
 
-function sanitizeMarkdownText(markdown, origin) {
+function sanitizeMarkdownText(markdown, media) {
   // HTML in Markdown contributes visible text only. The CMS never renders it as a page.
   if (/<\/?[a-z][^>]*>/i.test(markdown)) {
-    return htmlNodeToText(parseFragment(markdown, { scriptingEnabled: false }), true, 0, new Set(), origin).trim();
+    return htmlNodeToText(parseFragment(markdown, { scriptingEnabled: false }), true, 0, new Set(), media).trim();
   }
   return markdown;
 }
@@ -385,15 +429,15 @@ function introductionDocument(name, title, lesson) {
 
 function lessonTitleFrom(title, lessonNumber) {
   let value = title.trim();
-  if (lessonNumber) value = value.replace(new RegExp("^(?:leccion|lesson)\\s+(?:n(?:[o.º]|umero)*\\s*)?" + lessonNumber + "\\s*[:|—–-]?\\s*", "i"), "");
+  if (lessonNumber) value = value.replace(new RegExp("^(?:lecci[oó]n|lesson)\\s+(?:n(?:[o.º]|umero)*\\s*)?" + lessonNumber + "\\s*[:|·—–-]?\\s*", "i"), "");
   return value.replace(/\s*(?:[|—–-])\s*(?:para el|semana del)\b.*$/i, "").trim().slice(0, 180);
 }
 
-function structuredHtml(text, name, context, origin) {
+function structuredHtml(text, name, context, media) {
   const parsed = htmlDocument(text);
-  const title = parsed.documentTitle || parsed.headingTitle;
+  const title = parsed.headingTitle || parsed.documentTitle;
   const documentContext = { ...context, ...marker(parsed.documentTitle), ...marker(parsed.headingTitle) };
-  const intro = introductionDocument(name, title, documentContext);
+  const intro = introductionDocument(name, parsed.documentTitle + " " + parsed.headingTitle, documentContext);
   const cards = cardElements(parsed.source);
   if (intro) {
     const article = cards.find(node => node.tagName === "article") ??
@@ -407,7 +451,7 @@ function structuredHtml(text, name, context, origin) {
       const author = authorName ? elementText(authorName).slice(0, 120) : undefined;
       const bio = authorBox ? elementText(authorBox).slice(0, 5000) : undefined;
       const skip = new Set([info.dateNode, info.titleNode, labelNode, authorBox].filter(Boolean));
-      const body = tidyMarkdown((article.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip, origin)).join(""));
+      const body = tidyMarkdown((article.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip, media)).join(""));
       return {
         context: documentContext,
         introduction: true,
@@ -428,7 +472,7 @@ function structuredHtml(text, name, context, origin) {
       const fragments = cards.map((card, index) => {
         const info = information[index];
         const skip = new Set([info.dateNode, info.titleNode].filter(Boolean));
-        const body = tidyMarkdown((card.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip, origin)).join(""));
+        const body = tidyMarkdown((card.childNodes ?? []).map(node => htmlNodeToText(node, false, 0, skip, media)).join(""));
         const dayId = dayIds[index];
         const dayName = dayId ? dayId[0].toUpperCase() + dayId.slice(1) : "Día " + (index + 1);
         return {
@@ -523,8 +567,8 @@ export function detectType(name, bytes, requested, contentType) {
   return detected;
 }
 
-function decodeText(bytes, contentType) {
-  if (bytes.length > MAX_TEXT_BYTES) throw new Error("Divide el texto en archivos de hasta 1 MB.");
+function decodeText(bytes, contentType, maxBytes) {
+  if (bytes.length > maxBytes) throw new Error("Divide el documento en archivos de hasta " + (maxBytes / 1024 / 1024) + " MB.");
   if (bytes.subarray(0, 4096).includes(0)) throw new Error("El archivo no parece texto. Selecciona PDF o un archivo HTML o Markdown UTF-8.");
   const header = /;\s*charset\s*=\s*["']?([a-z0-9_-]+)/i.exec(contentType);
   const meta = /<meta[^>]+charset\s*=\s*["']?([a-z0-9_-]+)/i.exec(utf8.decode(bytes.subarray(0, 4096)));
@@ -611,12 +655,13 @@ function boundedFragments(fragments, warnings) {
   return output;
 }
 
-export async function extractContent({ kind, bytes, name, url, contentType = "" }, extractPdf) {
+export async function extractContent({ kind, bytes, name, url, contentType = "" }, extractPdf, captureImage) {
   let fragments;
   let sourceLessonNumber;
   const warnings = [];
   const adventech = url && adventechPath(url);
   const originUrl = url?.href;
+  const media = { origin: url, captureImage, images: [] };
   if (kind === "pdf") {
     const extracted = await extractPdf(bytes);
     warnings.push(...extracted.warnings);
@@ -627,40 +672,38 @@ export async function extractContent({ kind, bytes, name, url, contentType = "" 
       })),
     );
   } else {
-    const text = decodeText(bytes, contentType);
+    const text = decodeText(bytes, contentType, kind === "html" && captureImage ? MAX_IMPORT_BYTES : MAX_TEXT_BYTES);
     const context = { ...marker(name), ...adventech };
     sourceLessonNumber = context.suggestedLessonNumber;
-    const structure = kind === "html" ? structuredHtml(text, name, context, url) : null;
+    const structure = kind === "html" ? structuredHtml(text, name, context, media) : null;
     Object.assign(context, structure?.context ?? {});
     sourceLessonNumber = structure?.lessonNumber ?? context.suggestedLessonNumber;
     if (structure?.fragments) {
       fragments = structure.fragments.map(fragment => ({ ...context, ...fragment }));
       warnings.push(...(structure.warnings ?? []));
     }
-    const normalized = kind === "html" ? (structure?.fragments ? "" : htmlToMarkdown(text, url)) : sanitizeMarkdownText(text, url);
-    if (structure?.fragments) {
-      // Structured cards preserve the editorial day boundaries before HTML becomes Markdown.
-    } else {
-    const content = kind === "markdown" ? frontmatter(normalized) : { markdown: normalized, metadata: {} };
-    Object.assign(context, marker(content.metadata.title ?? ""), adventech);
-    const date = normalizedDate(content.metadata.date ?? "");
-    if (date) context.suggestedDate = date;
-    const lesson = Number(content.metadata.lesson);
-    if (!adventech && Number.isInteger(lesson) && lesson >= 1 && lesson <= 14) context.suggestedLessonNumber = lesson;
-    const day = normalizedWord(content.metadata.day ?? "");
-    if (!adventech && DAYS.includes(day)) context.suggestedDayId = day;
-    fragments = sectionize(content.markdown, context, {
-      location: originUrl ? "Página de origen" : "Documento",
-      plaintext: kind === "text", single: Boolean(adventech),
-    });
-    if (fragments.length === 1 && content.metadata.title) fragments[0].title = content.metadata.title.slice(0, 170);
+    if (!structure?.fragments) {
+      const normalized = kind === "html" ? htmlToMarkdown(text, media) : sanitizeMarkdownText(text, media);
+      const content = kind === "markdown" ? frontmatter(normalized) : { markdown: normalized, metadata: {} };
+      Object.assign(context, marker(content.metadata.title ?? ""), adventech);
+      const date = normalizedDate(content.metadata.date ?? "");
+      if (date) context.suggestedDate = date;
+      const lesson = Number(content.metadata.lesson);
+      if (!adventech && Number.isInteger(lesson) && lesson >= 1 && lesson <= 14) context.suggestedLessonNumber = lesson;
+      const day = normalizedWord(content.metadata.day ?? "");
+      if (!adventech && DAYS.includes(day)) context.suggestedDayId = day;
+      fragments = sectionize(content.markdown, context, {
+        location: originUrl ? "Página de origen" : "Documento",
+        plaintext: kind === "text", single: Boolean(adventech),
+      });
+      if (fragments.length === 1 && content.metadata.title) fragments[0].title = content.metadata.title.slice(0, 170);
     }
   }
+  if (media.ignoredImages) warnings.push("El HTML contiene más de 40 imágenes. Divide el documento para conservarlas todas.");
   if (!fragments.length && !warnings.length) warnings.push("No se reconoció contenido utilizable. Conserva el original y pega el texto para asignarlo manualmente.");
-  return {
-    fragments: boundedFragments(fragments, warnings), warnings,
-    ...(sourceLessonNumber && { sourceLessonNumber }),
-  };
+  fragments = boundedFragments(fragments, warnings);
+  if (media.images.length) await attachReadingImages(fragments, media);
+  return { fragments, warnings, ...(sourceLessonNumber && { sourceLessonNumber }) };
 }
 
 function escapeHtml(value) {

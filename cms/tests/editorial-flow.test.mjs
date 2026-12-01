@@ -1,3 +1,4 @@
+import { compareImport } from "../browser/import-review.mjs";
 import assert from "node:assert/strict";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -7,7 +8,7 @@ import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { applyChange, applyDueActivation, chileDate, loadSnapshot, localResourceUrls, resourceAssetUrls } from "../lib/catalog.mjs";
 import { lessonIndexLinks } from "../lib/ingest-text.mjs";
-import { assignImportedFragment, automaticImportAssignments, importDestination, newImportAssignments } from "../lib/lesson-import.mjs";
+import { assignImportedFragment, automaticImportAssignments, importDestination } from "../lib/lesson-import.mjs";
 import { editorialResourcePath } from "../lib/publication-model.mjs";
 import { snapshotFiles } from "../lib/catalog-model.mjs";
 import { githubClient } from "../browser/github.mjs";
@@ -280,7 +281,7 @@ test("la copia vuelve a consultar un índice automático al cumplirse una semana
   assert.equal(checks, 2);
 });
 
-test("el 26 de diciembre pertenece al trimestre editorial siguiente y un cambio de fecha requiere revisión", () => {
+test("el 26 de diciembre pertenece al trimestre editorial siguiente y un cambio de fecha requiere revisión", async () => {
   const snapshot = quarterWithLessons();
   const quarter = snapshot.quarters["2027-q1"];
   const lesson = quarter.lessons[0];
@@ -301,6 +302,7 @@ test("el 26 de diciembre pertenece al trimestre editorial siguiente y un cambio 
   assert.equal(assignment.dayId, "sabado");
   const saved = assignImportedFragment(corrected, job, assignment);
   saved.quarters[quarter.id].lessons[0].days[0].contentMarkdown = "Corrección manual.";
-  assert.deepEqual(newImportAssignments(job, [assignment], saved), []);
+  const [row] = await compareImport(saved, job, [assignment]);
+  assert.equal(row.fields.find(field => field.name === "body").kind, "keep");
   assert.equal(saved.quarters[quarter.id].lessons[0].days[0].contentSource.printedDate, "Sábado 26 de diciembre");
 });

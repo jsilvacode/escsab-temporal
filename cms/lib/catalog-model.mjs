@@ -1,3 +1,4 @@
+import { readingImageIds } from "../../src/lib/readingImages.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
 
 const registryPath = "resource-automation.json";
@@ -263,8 +264,8 @@ function updateQuarter(quarter, data) {
     quarter.coverImageAsset = managedImageAsset(quarter.id, "portada", data.coverImageAsset);
     quarter.coverImage = quarter.coverImageAsset.url;
   }
-  if (Object.hasOwn(data, "introduction")) {
-    const input = asObject(data.introduction, "La ficha de introducción");
+  if (Object.hasOwn(data, "introduction") || Object.hasOwn(data, "description") && quarter.introduction?.readingImages) {
+    const input = asObject(data.introduction ?? {}, "La ficha de introducción");
     const intro = { ...quarter.introduction };
     cloneChangedText(intro, input, {
       subtitle: ["El subtítulo", 500, true], author: ["El autor", 120, true],
@@ -282,6 +283,7 @@ function updateQuarter(quarter, data) {
       intro.image = intro.imageAsset.url;
     }
     if (Object.hasOwn(input, "contentSource")) intro.contentSource = publicSource(input.contentSource);
+    updateReadingImages(quarter.id, intro, quarter.description, input.readingImages);
     if (Object.hasOwn(input, "studyReferences")) {
       intro.studyReferences = [...new Map(asArray(input.studyReferences, 150, "Las referencias")
         .map(text => validatedReference(text, "La referencia bíblica"))
@@ -393,6 +395,13 @@ function publicSource(value) {
     source.sha256 = hash.startsWith("sha256:") ? hash : `sha256:${hash}`;
     requireCondition(sha256Pattern.test(source.sha256), "El checksum de procedencia no es válido.");
   }
+  if (input.fingerprints !== undefined) {
+    const fingerprints = asObject(input.fingerprints, "La revisión de importación");
+    const allowed = ["title", "body", "author", "authorBio", "verse", "date", "lessonTitle"];
+    requireCondition(Object.entries(fingerprints).every(([name, hash]) => allowed.includes(name) &&
+      typeof hash === "string" && sha256Pattern.test(hash)), "Hay una huella de revisión inválida.");
+    source.fingerprints = { ...fingerprints };
+  }
   if (input.printedDate !== undefined) source.printedDate = asString(input.printedDate, "La fecha impresa", { max: 190 });
   if (input.language !== undefined) source.language = asString(input.language, "El idioma", { max: 25 });
   if (input.location !== undefined) source.location = asString(input.location, "La ubicación de origen", { max: 500 });
@@ -412,7 +421,7 @@ function publicSource(value) {
   return source;
 }
 
-function updateDay(lesson, day, data) {
+function updateDay(quarter, lesson, day, data) {
   cloneChangedText(day, data, {
     title: ["El título del día", 180], subtitle: ["El subtítulo", 500, true],
     contentMarkdown: ["El texto de lectura", 100000, true],
@@ -434,6 +443,7 @@ function updateDay(lesson, day, data) {
     ])).values()];
   }
   setKeyVerse(day, data);
+  updateReadingImages(quarter.id, day, day.contentMarkdown, data.readingImages);
   if (Object.hasOwn(data, "contentSource")) day.contentSource = publicSource(data.contentSource);
 }
 
@@ -447,6 +457,30 @@ function managedImageAsset(quarterId, slot, value) {
   const sizeBytes = asNumber(asset.sizeBytes, "El tamaño de la imagen", 1, 32 * 1024 * 1024);
   const url = `/images/editorial/${quarterId}/${slot}-${asset.sha256.slice(7, 19)}${extension}`;
   return { url, sha256: asset.sha256, sizeBytes, kind: "image", name, cmsManaged: true, storage: "local" };
+}
+
+function updateReadingImages(quarterId, reading, text, value) {
+  if (value === undefined && !reading.readingImages) return;
+  const ids = readingImageIds(text);
+  const images = value === undefined ? reading.readingImages : asArray(value, 40, "Las imágenes de la lectura").map(input => {
+    const entry = asObject(input, "La imagen de la lectura");
+    const id = asString(entry.id, "La ubicación de la imagen", { max: 20 });
+    requireCondition(/^imagen-[1-9]\d*$/.test(id), "La ubicación de la imagen no es válida.");
+    const name = asString(entry.name, "El nombre de la imagen", { max: 180 }).split(/[\\/]/).at(-1);
+    return { id, name, ...(entry.asset && { asset: managedImageAsset(quarterId, "lectura", entry.asset) }) };
+  });
+  requireCondition(new Set(images.map(image => image.id)).size === images.length, "Hay imágenes repetidas en la misma ubicación.");
+  const remaining = images.filter(image => ids.has(image.id));
+  if (remaining.length) reading.readingImages = remaining;
+  else delete reading.readingImages;
+}
+
+function attachReadingImage(quarter, data) {
+  const lesson = data.lessonId ? getLesson(quarter, data.lessonId) : undefined;
+  const reading = lesson ? getDay(lesson, data.dayId) : quarter.introduction;
+  const entry = reading?.readingImages?.find(item => item.id === data.imageId);
+  requireCondition(entry, "La imagen ya no forma parte de esta lectura. Abre de nuevo la ficha.");
+  entry.asset = managedImageAsset(quarter.id, "lectura", data.asset);
 }
 
 function upsertReading(quarter, data) {
@@ -686,30 +720,31 @@ function removeResource(quarter, id) {
   refreshAudioSlot(quarter, resource);
 }
 
+function snapshotImages(snapshot) {
+  return Object.values(snapshot.quarters).flatMap(({ coverImageAsset, introduction, lessons }) => [
+    coverImageAsset, introduction?.imageAsset,
+    ...(introduction?.readingImages ?? []).map(image => image.asset),
+    ...lessons.flatMap(lesson => [
+      lesson.imageAsset, ...lesson.days.flatMap(day => (day.readingImages ?? []).map(image => image.asset)),
+    ]),
+  ]).filter(Boolean);
+}
+
 export function resourceAssetUrls(snapshot) {
   const resources = Object.values(snapshot.quarters).flatMap(resourceList)
     .filter(resource => resource.cmsManaged && resource.storage === "local")
     .map(resource => ({ url: resource.url, sha256: resource.checksum }));
-  const images = Object.values(snapshot.quarters).flatMap(quarter => [
-    quarter.coverImageAsset,
-    quarter.introduction?.imageAsset,
-    ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
-  ]).filter(asset => asset?.cmsManaged && asset.storage === "local")
+  const images = snapshotImages(snapshot).filter(asset => asset.cmsManaged && asset.storage === "local")
     .map(asset => ({ url: asset.url, sha256: asset.sha256 }));
-  return [...resources, ...images];
+  return [...new Map([...resources, ...images].map(asset => [asset.url, asset])).values()];
 }
 
 export function localResourceUrls(snapshot) {
   const resources = Object.values(snapshot.quarters).flatMap(resourceList)
     .filter(resource => resource.storage === "local")
     .map(resource => resource.url);
-  const images = Object.values(snapshot.quarters).flatMap(quarter => [
-    quarter.coverImageAsset,
-    quarter.introduction?.imageAsset,
-    ...(quarter.lessons ?? []).map(lesson => lesson.imageAsset),
-  ]).filter(asset => asset?.storage === "local")
-    .map(asset => asset.url);
-  return [...resources, ...images];
+  const images = snapshotImages(snapshot).filter(asset => asset.storage === "local").map(asset => asset.url);
+  return [...new Set([...resources, ...images])];
 }
 
 function updateNavigation(site, input) {
@@ -877,9 +912,10 @@ export function applyChange(snapshot, action, input, options = {}) {
     }
     case "day.update": {
       const lesson = getLesson(quarter, data.lessonId);
-      updateDay(lesson, getDay(lesson, data.dayId), data);
+      updateDay(quarter, lesson, getDay(lesson, data.dayId), data);
       break;
     }
+    case "reading-image.attach": attachReadingImage(quarter, data); break;
     case "reading.upsert": upsertReading(quarter, data); break;
     case "resource.upsert": upsertResource(quarter, data); break;
     case "resource.remove": removeResource(quarter, data.id); break;

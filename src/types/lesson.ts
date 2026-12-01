@@ -33,6 +33,7 @@ export type LessonDay = {
   keyVerse?: BibleRefContent;
   studyReferences?: BibleReference[];
   contentMarkdown?: string;
+  readingImages?: ReadingImage[];
   fridayReadingAnchor?: string;
   contentBlocks?: ContentBlock[];
   resources?: Resource[];
@@ -72,6 +73,7 @@ export type Quarter = {
     imageAlt?: string;
     image?: string;
     imageAsset?: ManagedEditorialImage;
+    readingImages?: ReadingImage[];
     videoUrl?: string;
     videoCaption?: string;
     studyReferences?: BibleReference[];
@@ -100,4 +102,10 @@ export type ManagedEditorialImage = {
   name: string;
   cmsManaged: true;
   storage: "local";
+};
+
+export type ReadingImage = {
+  id: string;
+  name: string;
+  asset?: ManagedEditorialImage;
 };

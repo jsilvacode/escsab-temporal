@@ -1,3 +1,4 @@
+import type { ReadingImage } from "@app-types/lesson";
 import { useState } from "react";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import type { BibleReference } from "@app-types/bible";
@@ -7,6 +8,7 @@ import { InlineReading, ReadingTable } from "./ReadingMarkup";
 
 type Props = {
   text: string;
+  images?: ReadingImage[];
 };
 
 function findReferences(text: string, onOpen: (ref: BibleReference) => void): React.ReactNode[] {
@@ -41,9 +43,9 @@ function findReferences(text: string, onOpen: (ref: BibleReference) => void): Re
   return parts;
 }
 
-export function ManuscriptReader({ text }: Props) {
+export function ManuscriptReader({ text, images }: Props) {
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
-  const render = (value: string) => <InlineReading text={value} referenceText={part => findReferences(part, setActiveReference)} />;
+  const render = (value: string) => <InlineReading text={value} images={images} referenceText={part => findReferences(part, setActiveReference)} />;
   return (
     <>
       {groupReadingLines(text.split("\n")).map(group => {
