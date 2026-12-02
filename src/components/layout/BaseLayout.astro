@@ -2,6 +2,7 @@
 import AppLayout from "./AppLayout.astro";
 import type { NavSection } from "@data/navigation";
 import { siteConfig, siteThemeStyle } from "@data/siteConfig";
+import { pageMetadata } from "@data/siteAppearance.mjs";
 import "@styles/globals.css";
 
 type Props = {
@@ -16,13 +17,9 @@ type Props = {
 
 const { title, activeSection = "home", description, image, url, quarterId } = Astro.props;
 const SITE_URL = "https://escsab-temporall.vercel.app";
-const { seo } = siteConfig;
-const pageTitle = title ? title.replace(/ \| Escuela Sabática$/, ` | ${seo.title}`) : seo.title;
-const defaultDesc = "Plataforma de lectura y estudio bíblico de la Escuela Sabática Adventista.";
-const defaultImage = "/images/og-cover.svg";
-const pageDesc = (url === "/" && seo.description) || description || seo.description || defaultDesc;
-const pageImage = (url === "/" && seo.image) || image || seo.image || defaultImage;
-const pageUrl = url ? `${SITE_URL}${url}` : SITE_URL;
+const metadata = pageMetadata(siteConfig, { title, description, image, path: url });
+const pageUrl = new URL(url ?? "/", SITE_URL).href;
+const pageImage = new URL(metadata.image, SITE_URL).href;
 const themeStyle = siteThemeStyle();
 ---
 
@@ -30,25 +27,26 @@ const themeStyle = siteThemeStyle();
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="description" content={pageDesc} />
+    <meta name="description" content={metadata.description} />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>{pageTitle}</title>
+    <title>{metadata.title}</title>
     <link rel="canonical" href={pageUrl} />
     <meta name="robots" content="noindex,nofollow" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href={metadata.favicon} />
     <!-- Open Graph -->
-    <meta property="og:title" content={pageTitle} />
-    <meta property="og:description" content={pageDesc} />
-    <meta property="og:image" content={pageImage.startsWith("http") ? pageImage : `${SITE_URL}${pageImage}`} />
-    <meta property="og:image:alt" content={pageTitle} />
+    <meta property="og:title" content={metadata.title} />
+    <meta property="og:description" content={metadata.description} />
+    <meta property="og:image" content={pageImage} />
+    <meta property="og:image:alt" content={metadata.imageAlt} />
     <meta property="og:url" content={pageUrl} />
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content={seo.title} />
+    <meta property="og:site_name" content={siteConfig.seo.title} />
     <!-- Twitter Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={pageTitle} />
-    <meta name="twitter:description" content={pageDesc} />
-    <meta name="twitter:image" content={pageImage.startsWith("http") ? pageImage : `${SITE_URL}${pageImage}`} />
+    <meta name="twitter:title" content={metadata.title} />
+    <meta name="twitter:description" content={metadata.description} />
+    <meta name="twitter:image" content={pageImage} />
+    <meta name="twitter:image:alt" content={metadata.imageAlt} />
   </head>
   <body style={Object.keys(themeStyle).length ? themeStyle : undefined}>
     <AppLayout activeSection={activeSection} quarterId={quarterId}>
@@ -92,13 +90,8 @@ const themeStyle = siteThemeStyle();
       (function() {
         function highlightSection(section) {
           document.querySelectorAll("#sidebar a, .mobile-bottom-nav a").forEach(a => {
-            const h = a.getAttribute("href") || "";
             if (a.getAttribute("target")) return;
-            let match = false;
-            if (section === "home" && (h === "/" || /^\/trimestres\/[^/]+\/?$/.test(h))) match = true;
-            if (section === "lessons" && (h.includes("lessons-heading") || h.includes("/lecciones/"))) match = true;
-            if (section === "resources" && (h.endsWith("/recursos") || h.includes("resources-heading"))) match = true;
-            if (section === "beliefs" && /^\/creencias\/?$/.test(h)) match = true;
+            const match = a.dataset.navSection === section;
             if (match) {
               a.setAttribute("aria-current", "page");
             } else {
@@ -115,7 +108,7 @@ const themeStyle = siteThemeStyle();
 
         // Determine section from pathname
         const path = window.location.pathname;
-        if (path === "/recursos" || /^\/trimestres\/[^/]+\/recursos\/?$/.test(path)) {
+        if (/^\/recursos\/?$/.test(path) || /^\/trimestres\/[^/]+\/recursos\/?$/.test(path)) {
           highlightSection("resources");
         } else if (path.startsWith("/lecciones/") || /^\/trimestres\/[^/]+\/lecciones\//.test(path)) {
           highlightSection("lessons");

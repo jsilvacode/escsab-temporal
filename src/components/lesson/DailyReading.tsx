@@ -1,8 +1,9 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
-import type { Lesson, LessonDay } from "@app-types/lesson";
+import type { ContentBlock, Lesson, LessonDay } from "@app-types/lesson";
 import type { BibleReference } from "@app-types/bible";
 import type { Resource } from "@app-types/resource";
+import type { ReaderSettings } from "@data/siteConfig";
 import { lessonUrl } from "@lib/quarterRoutes";
 import { findBibleReferenceMatches } from "@lib/bibleReferenceParser";
 import { groupReadingLines } from "@lib/readingMarkdown";
@@ -15,6 +16,7 @@ type Props = {
   previousDay?: LessonDay;
   nextDay?: LessonDay;
   fridayResource?: Resource;
+  readerSettings?: ReaderSettings;
 };
 
 function findReferences(text: string, knownRefs: BibleReference[], onOpen: (ref: BibleReference) => void): React.ReactNode[] {
@@ -66,10 +68,28 @@ function renderInlineEmphasis(text: string): React.ReactNode[] {
   return parts;
 }
 
-export function DailyReading({ lesson, quarterId, day, previousDay, nextDay, fridayResource }: Props) {
+function renderContentBlock(block: ContentBlock, render: (text: string) => React.ReactNode, onOpen: (ref: BibleReference) => void) {
+  const citation = (reference: BibleReference) => <button type="button" className="bible-inline" onClick={() => onOpen(reference)}>
+    {reference.display}
+  </button>;
+  if (block.type === "bible-reference") return <p>{citation(block.reference)}</p>;
+  if (block.type === "image") {
+    return /^(?:\/images\/|https:\/\/)/.test(block.src) ? <img className="daily-image" src={block.src} alt={block.alt} loading="lazy" referrerPolicy="no-referrer" /> : null;
+  }
+  if (block.type === "heading") return block.level === 4 ? <h5>{render(block.text)}</h5> : <h4>{render(block.text)}</h4>;
+  if (block.type === "quote" || block.type === "callout" && block.variant === "verse") {
+    return <blockquote>{render(block.text)}{block.reference && <> {citation(block.reference)}</>}</blockquote>;
+  }
+  if (block.type === "question" || block.type === "callout" && block.variant === "question") {
+    return <p className="reading-prompt"><em>{render(block.text)}</em></p>;
+  }
+  return <p>{render(block.text)}{block.type === "callout" && block.reference && <> {citation(block.reference)}</>}</p>;
+}
+
+export function DailyReading({ lesson, quarterId, day, previousDay, nextDay, fridayResource, readerSettings }: Props) {
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
   const references = day.studyReferences ?? [];
-  const lines = useMemo(() => (day.contentMarkdown ?? "").split("\n").filter(Boolean), [day.contentMarkdown]);
+  const lines = useMemo(() => day.contentMarkdown?.trim() ? day.contentMarkdown.split("\n").filter(Boolean) : [], [day.contentMarkdown]);
   const groups = useMemo(() => groupReadingLines(lines), [lines]);
   const render = (text: string) => <InlineReading text={text} images={day.readingImages} referenceText={part => findReferences(part, references, setActiveReference)} />;
   const fridayInvitationIndex = useMemo(
@@ -94,7 +114,9 @@ export function DailyReading({ lesson, quarterId, day, previousDay, nextDay, fri
         )}
 
         <div className="reading-body">
-          {groups.map(group => {
+          {!lines.length ? day.contentBlocks?.map((block, index) => (
+            <Fragment key={index}>{renderContentBlock(block, render, setActiveReference)}</Fragment>
+          )) : groups.map(group => {
             const lineIndex = group.index;
             if (group.kind === "table") return <ReadingTable key={lineIndex} header={group.header} rows={group.rows} render={render} />;
             if (group.kind === "list" && !(fridayResource && lineIndex === fridayInvitationIndex)) {
@@ -209,7 +231,7 @@ export function DailyReading({ lesson, quarterId, day, previousDay, nextDay, fri
         </nav>
       </article>
 
-      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} />
+      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} settings={readerSettings} />
     </>
   );
 }

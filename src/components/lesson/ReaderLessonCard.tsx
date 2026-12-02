@@ -13,9 +13,10 @@ export function ReaderLessonCard({ lesson, quarterId, active }: { lesson: Lesson
       <span className={day ? "card-link" : "card-link muted"}>{day ? "Leer lección" : "Próximamente"}</span>
     </div>
   </>;
-  if (!day) return <article className={className}>{details}</article>;
+  const style = lesson.image ? { backgroundImage: "url(" + JSON.stringify(lesson.image) + ")" } : undefined;
+  if (!day) return <article className={className} style={style}>{details}</article>;
   const href = lessonUrl(quarterId, lesson.id, day.id);
-  return <a className={className} href={href} style={lesson.image ? { backgroundImage: "url(" + JSON.stringify(lesson.image) + ")" } : undefined}
+  return <a className={className} href={href} style={style}
     data-share-url={href} data-share-title={lesson.title} data-share-text={`Lección ${lesson.number}: ${lesson.title} — ${lesson.dateRange}`}>
     {details}
   </a>;

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { getPassage, getBibleUrl, getBibleVersions } from "@lib/bibleAdapter";
 import { getCommentary } from "@lib/commentaryAdapter";
 import type { BiblePassage, BibleReference, BibleVersion, CommentaryEntry } from "@app-types/bible";
+import { siteConfig, type ReaderSettings } from "@data/siteConfig";
 
 const DEFAULT_BIBLE_VERSION = "rva2015";
 const FALLBACK_BIBLE_VERSIONS: BibleVersion[] = [
@@ -12,6 +13,7 @@ type Props = {
   reference: BibleReference | null;
   onClose: () => void;
   appearance?: "default" | "santa-biblia";
+  settings?: ReaderSettings;
   referenceNavigation?: {
     label: string;
     onPrevious?: () => void;
@@ -19,8 +21,9 @@ type Props = {
   };
 };
 
-export function BibleStudyModal({ reference, onClose, appearance = "default", referenceNavigation }: Props) {
+export function BibleStudyModal({ reference, onClose, appearance = "default", referenceNavigation, settings = siteConfig.readers }: Props) {
   const [activeTab, setActiveTab] = useState<"bible" | "commentary">("bible");
+  const credit = activeTab === "commentary" ? settings?.commentaryCredit : settings?.bibleCredit;
   const [passage, setPassage] = useState<BiblePassage | null>(null);
   const [selectedVersion, setSelectedVersion] = useState(DEFAULT_BIBLE_VERSION);
   const [versions, setVersions] = useState<BibleVersion[]>(FALLBACK_BIBLE_VERSIONS);
@@ -292,6 +295,7 @@ export function BibleStudyModal({ reference, onClose, appearance = "default", re
           <button type="button" onClick={sharePassage}>Compartir</button>
           <a href={bibleUrl} target="_blank" rel="noopener noreferrer">Abrir en Biblia</a>
           <p className="bible-source">
+            {credit && <>{credit}<br /></>}
             <span>Gentileza de </span>
             <a href="https://www.santabiblia.cloud" target="_blank" rel="noopener noreferrer">
               www.santabiblia.cloud

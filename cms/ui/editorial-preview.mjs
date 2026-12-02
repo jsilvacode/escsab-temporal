@@ -1,50 +1,56 @@
 import { button, el, feedback } from "./dom.mjs";
+import { siteImageSlots } from "../lib/site-images.mjs";
+import { quarterCoverImage } from "../../src/data/siteAppearance.mjs";
 
-export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, section }) {
+export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, section, beliefSlug }) {
   if (!await ctx.saveEditing()) return;
   const draft = ctx.currentDraft();
   const source = draft?.snapshot.quarters[quarterId];
   if (!source) return;
   const quarter = structuredClone(source);
-  const site = draft.snapshot.site;
+  const site = structuredClone(draft.snapshot.site);
   const objectUrls = [];
+  const previews = new Map();
+  let remainingImageBytes = 96 * 1024 * 1024;
   const attach = async (target, key, asset) => {
-    if (!asset) return;
+    if (!target || !asset) return;
+    if (previews.has(asset.sha256)) {
+      target[key] = previews.get(asset.sha256);
+      return;
+    }
+    if (asset.sizeBytes > remainingImageBytes) return;
     try {
       const blob = await ctx.draftRequest("preview-image/" + asset.sha256);
       const url = URL.createObjectURL(blob);
       objectUrls.push(url);
+      remainingImageBytes -= blob.size;
+      previews.set(asset.sha256, url);
       target[key] = url;
     } catch {
       // A previously published image can live on the site rather than this browser.
     }
   };
-  await Promise.all([
-    attach(quarter, "coverImage", quarter.coverImageAsset),
-    attach(quarter.introduction, "image", quarter.introduction?.imageAsset),
-    ...quarter.lessons.map(lesson => attach(lesson, "image", lesson.imageAsset)),
-  ]);
-
+  for (const { item, key } of siteImageSlots(site)) await attach(item, key, item[key + "Asset"]);
+  await attach(quarter, "coverImage", quarter.coverImageAsset);
+  await attach(quarter.introduction, "image", quarter.introduction?.imageAsset);
   const selected = quarter.lessons.find(lesson => lesson.id === lessonId);
+  await attach(selected, "image", selected?.imageAsset);
+  for (const day of selected?.days ?? []) await attach(day, "image", day.imageAsset);
+  for (const lesson of quarter.lessons) {
+    if (lesson === selected) continue;
+    await attach(lesson, "image", lesson.imageAsset);
+    for (const day of lesson.days) await attach(day, "image", day.imageAsset);
+  }
   const readings = [
     ...(selected?.days ?? []), quarter.introduction,
     ...quarter.lessons.filter(lesson => lesson !== selected).flatMap(lesson => lesson.days),
   ];
-  let remainingImageBytes = 96 * 1024 * 1024;
-  const previews = new Map();
   for (const image of readings.flatMap(reading => reading?.readingImages ?? [])) {
-    const asset = image.asset;
-    if (!asset) continue;
-    if (!previews.has(asset.sha256) && asset.sizeBytes <= remainingImageBytes) {
-      await attach(asset, "url", asset);
-      if (asset.url.startsWith("blob:")) remainingImageBytes -= asset.sizeBytes;
-      previews.set(asset.sha256, asset.url);
-    }
-    if (previews.has(asset.sha256)) asset.url = previews.get(asset.sha256);
+    await attach(image.asset, "url", image.asset);
   }
 
   const draftArticles = {};
-  if (section === "biblioteca" || lessonId) {
+  if (section !== "identidad") {
     const collections = [quarter.resources, ...quarter.lessons.flatMap(lesson => [
       lesson.resources, ...lesson.days.map(day => day.resources),
     ])];
@@ -74,6 +80,12 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
     }
   }
 
+  const { registry, quarters } = draft.snapshot;
+  const archive = registry.quarters.slice().reverse().map(entry => {
+    const summary = entry.id === quarter.id ? quarter : quarters[entry.id];
+    return { id: entry.id, title: summary.title, dateRange: summary.dateRange, image: quarterCoverImage(summary),
+      active: entry.catalog === registry.activeCatalog, draft: entry.status === "draft" };
+  });
   const opener = document.activeElement;
   const iframe = el("iframe", {
     src: "/vista-editorial/", title: "Página del lector con el borrador", referrerpolicy: "no-referrer",
@@ -93,7 +105,7 @@ export async function showEditorialPreview(ctx, { quarterId, lessonId, dayId, se
   function receive(event) {
     if (event.origin !== location.origin || event.source !== iframe.contentWindow) return;
     if (event.data?.type === "escuela:preview-ready") {
-      iframe.contentWindow.postMessage({ type: "escuela:preview", quarter, lessonId, dayId, section, draftArticles, site }, location.origin);
+      iframe.contentWindow.postMessage({ type: "escuela:preview", quarter, lessonId, dayId, section, beliefSlug, draftArticles, site, archive }, location.origin);
     }
     if (event.data?.type === "escuela:preview-opened") {
       clearTimeout(waiting);

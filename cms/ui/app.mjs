@@ -1,6 +1,7 @@
 import { actionLink, bindForm, button, card, confirmDialog, el, empty, feedback, field, formattedDate, icon, input, roleLabel, saveEditorialForms, select, setSectionFocus, status, trackSubmission, waitForSubmissions } from "./dom.mjs";
 import { calendarView, lessonView, resourcesView } from "./views-content.mjs";
 import { siteView, structureView } from "./views-site.mjs";
+import { beliefsView } from "./views-beliefs.mjs";
 import { importView, publicationView, settingsView, sourcesView, usersView } from "./views-workflow.mjs";
 
 const app = document.querySelector("#app");
@@ -27,6 +28,7 @@ const pages = {
   recursos: { title: "Biblioteca y recursos", icon: "folder", view: resourcesView, needsDraft: true },
   estructura: { title: "Estructura", icon: "menu", view: structureView, needsDraft: true },
   sitio: { title: "Apariencia", icon: "site", view: siteView, needsDraft: true },
+  creencias: { title: "Creencias", icon: "book", view: beliefsView, needsDraft: true },
   fuentes: { title: "Fuentes", icon: "sources", view: sourcesView },
   publicacion: { title: "Publicaciones", icon: "check", view: publicationView, needsDraft: true },
   ajustes: { title: "Ajustes técnicos", icon: "site", view: settingsView, needsDraft: true, capability: "browser" },
@@ -401,7 +403,7 @@ function sidebar(route, ctx) {
   drawer.append(el("div", { class: "sidebar-top" }, brand(), toggle));
   const groups = [
     ["Panel", ["inicio", "lecciones", "calendario", "recursos", "publicacion"]],
-    ["Administración", ["estructura", "sitio", "fuentes", "importar", "ajustes", "equipo"]],
+    ["Administración", ["estructura", "sitio", "creencias", "fuentes", "importar", "ajustes", "equipo"]],
   ];
   for (const [label, names] of groups) {
     const links = names.filter(name => !pages[name].capability || ctx.capabilities[pages[name].capability]);
@@ -480,7 +482,7 @@ function dashboardView(ctx) {
           quick("importar", "Abre un PDF, un documento o un enlace"),
           quick("calendario", "Consulta o prepara otro trimestre"),
           quick("fuentes", "Configura el origen de cada material"),
-          quick("sitio", "Edita los menús y los módulos del sitio"))),
+          quick("sitio", "Edita la marca, la biblioteca y la presentación del sitio"))),
       actionLink(testSite ? "Ver sitio de prueba" : "Ver sitio", "/", "secondary", { target: "_blank", rel: "noopener" }));
   }
   const drafts = ctx.drafts;

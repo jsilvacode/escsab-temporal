@@ -3,7 +3,7 @@ import { hasDayReading } from "../../src/lib/editorialVisibility.mjs";
 import { applyChange } from "./catalog-model.mjs";
 import { mergeEditorialSnapshot, sameEditorialValue } from "./publication-model.mjs";
 
-const quarterMetadata = ["title", "subtitle", "dateRange", "keyVerse", "coverImage", "coverImageAsset"];
+const quarterMetadata = ["title", "subtitle", "dateRange", "keyVerse", "coverImage", "coverImageAlt", "coverImageAsset", "coverPosition"];
 const introduction = ["description", "introduction"];
 const materials = ["resources", "reavivados", "resourceAutomation", "libraryCollections"];
 
@@ -60,8 +60,15 @@ function operations(base, draft) {
   const offer = (id, label, apply, info = {}) => pieces.set(id, { id, label, apply, ...info });
   const compare = (before, after) => !sameEditorialValue(before, after);
 
-  if (compare(base.site, draft.site)) {
-    offer("site", "Estructura y apariencia del sitio", output => { output.site = structuredClone(draft.site); });
+  const siteProperties = [...new Set([...Object.keys(base.site), ...Object.keys(draft.site)])].filter(key => key !== "beliefs" && key !== "readers");
+  if (compare(fields(base.site, siteProperties), fields(draft.site, siteProperties))) {
+    offer("site", "Estructura y apariencia del sitio", output => updateFields(output.site, draft.site, siteProperties));
+  }
+  if (compare(base.site.beliefs, draft.site.beliefs)) {
+    offer("site/creencias", "Presentación de las creencias", output => updateFields(output.site, draft.site, ["beliefs"]));
+  }
+  if (compare(base.site.readers, draft.site.readers)) {
+    offer("site/lectores", "Créditos de los lectores", output => updateFields(output.site, draft.site, ["readers"]));
   }
   for (const { id, status, catalog } of draft.registry.quarters) {
     const quarter = draft.quarters[id];
@@ -197,8 +204,9 @@ export function reverseEditorialPublication(before, after, latest) {
 }
 
 export function releasePages(snapshot, pieces) {
-  return [...new Set(pieces.map(({ quarterId, lessonId, dayId, id }) => {
-    if (!quarterId) return "/";
+  return [...new Set(pieces.flatMap(({ quarterId, lessonId, dayId, id }) => {
+    if (id === "site") return ["/", "/recursos/", "/trimestres/"];
+    if (!quarterId) return id === "site/creencias" ? "/creencias/" : "/";
     const home = "/trimestres/" + quarterId + "/";
     if (id.endsWith("/recursos")) return home + "recursos/";
     const lesson = snapshot.quarters[quarterId].lessons.find(item => item.id === lessonId);

@@ -2,8 +2,9 @@ import { useEffect, useState, useCallback, useRef } from "react";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import type { BibleReference } from "@app-types/bible";
 import { findBibleReferenceMatches } from "@lib/bibleReferenceParser";
+import { siteConfig, type ReaderSettings } from "@data/siteConfig";
 
-type Props = { draftArticles?: Record<string, string> };
+type Props = { draftArticles?: Record<string, string>; settings?: ReaderSettings };
 
 const ARTICLE_TAGS = new Set([
   "ARTICLE", "SECTION", "DIV", "P", "H1", "H2", "H3", "H4", "H5", "H6",
@@ -87,12 +88,13 @@ function enhanceBibleReferences(root: HTMLElement, onOpen: (reference: BibleRefe
   }
 }
 
-export function ArticleModal({ draftArticles }: Props) {
+export function ArticleModal({ draftArticles, settings = siteConfig.readers }: Props) {
   const [article, setArticle] = useState<{ url: string; title: string } | null>(null);
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
   const [content, setContent] = useState("");
   const [loading, setLoading] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
+  const printableRef = useRef<HTMLDivElement>(null);
 
   const openArticle = useCallback((e: CustomEvent<{ url: string; title: string }>) => {
     const { url, title } = e.detail;
@@ -138,9 +140,9 @@ export function ArticleModal({ draftArticles }: Props) {
   };
 
   const downloadPDF = async () => {
-    if (!contentRef.current || !article) return;
+    if (!printableRef.current || !article) return;
     const { default: html2pdf } = await import("html2pdf.js");
-    const el = contentRef.current;
+    const el = printableRef.current;
     await html2pdf().set({
       margin: 10,
       filename: `${article.title.replace(/\s+/g, "-").toLowerCase()}.pdf`,
@@ -163,7 +165,10 @@ export function ArticleModal({ draftArticles }: Props) {
           {loading ? (
             <p className="muted">Cargando...</p>
           ) : (
-            <div className="article-content" ref={contentRef} />
+            <div className="article-content" ref={printableRef}>
+              <div ref={contentRef} />
+              {settings?.articleCredit && <footer className="bible-source">{settings.articleCredit}</footer>}
+            </div>
           )}
         </div>
         <div className="modal-actions">
@@ -178,7 +183,7 @@ export function ArticleModal({ draftArticles }: Props) {
           </button>
         </div>
       </div>
-      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} />
+      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} settings={settings} />
     </div>
   );
 }

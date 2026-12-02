@@ -1,5 +1,7 @@
 import { readingImageIds } from "../../src/lib/readingImages.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
+import beliefCatalog from "../../src/data/beliefs/beliefs.es.json" with { type: "json" };
+import { siteImageSlots } from "./site-images.mjs";
 
 const registryPath = "resource-automation.json";
 const sitePath = "src/data/site-config.json";
@@ -253,12 +255,18 @@ function updateQuarter(quarter, data) {
   cloneChangedText(quarter, data, {
     title: ["El título", 180], subtitle: ["El subtítulo", 500, true],
     description: ["La introducción", 50000, true], dateRange: ["El período", 120],
+    coverImageAlt: ["El texto alternativo de la portada", 180, true],
   });
+  setKeyVerse(quarter, data);
+  if (Object.hasOwn(data, "coverPosition")) {
+    if (data.coverPosition === "") delete quarter.coverPosition;
+    else quarter.coverPosition = asOption(data.coverPosition, ["top", "center", "bottom"], "El encuadre de la portada");
+  }
   if (Object.hasOwn(data, "coverImage")) {
     const cover = asLink(data.coverImage, { optional: true, image: true, name: "La portada" });
     if (cover) quarter.coverImage = cover;
     else delete quarter.coverImage;
-    delete quarter.coverImageAsset;
+    if (quarter.coverImageAsset?.url !== cover) delete quarter.coverImageAsset;
   }
   if (Object.hasOwn(data, "coverImageAsset")) {
     quarter.coverImageAsset = managedImageAsset(quarter.id, "portada", data.coverImageAsset);
@@ -426,7 +434,9 @@ function updateDay(quarter, lesson, day, data) {
     title: ["El título del día", 180], subtitle: ["El subtítulo", 500, true],
     contentMarkdown: ["El texto de lectura", 100000, true],
     fridayReadingAnchor: ["La invitación a leer", 2000, true],
+    imageAlt: ["El texto alternativo de la lectura", 180, true],
   });
+  updatePicture(day, data, "image", quarter.id, lesson.id + "-" + day.id);
   if (Object.hasOwn(data, "date")) {
     const date = asDate(data.date);
     requireCondition(date.getUTCDay() === (days.findIndex(([id]) => id === day.id) + 6) % 7,
@@ -457,6 +467,20 @@ function managedImageAsset(quarterId, slot, value) {
   const sizeBytes = asNumber(asset.sizeBytes, "El tamaño de la imagen", 1, 32 * 1024 * 1024);
   const url = `/images/editorial/${quarterId}/${slot}-${asset.sha256.slice(7, 19)}${extension}`;
   return { url, sha256: asset.sha256, sizeBytes, kind: "image", name, cmsManaged: true, storage: "local" };
+}
+
+function updatePicture(target, input, key, namespace, slot) {
+  const assetKey = key + "Asset";
+  if (Object.hasOwn(input, key)) {
+    const url = asLink(input[key], { image: true, optional: true, name: "La dirección de la imagen" });
+    target[key] = url;
+    if (target[assetKey]?.url !== url) delete target[assetKey];
+  }
+  if (Object.hasOwn(input, assetKey)) {
+    const asset = managedImageAsset(namespace, slot, input[assetKey]);
+    target[key] = asset.url;
+    target[assetKey] = asset;
+  }
 }
 
 function updateReadingImages(quarterId, reading, text, value) {
@@ -759,13 +783,13 @@ function removeResource(quarter, id) {
 }
 
 function snapshotImages(snapshot) {
-  return Object.values(snapshot.quarters).flatMap(({ coverImageAsset, introduction, lessons }) => [
-    coverImageAsset, introduction?.imageAsset,
-    ...(introduction?.readingImages ?? []).map(image => image.asset),
+  const siteAssets = siteImageSlots(snapshot.site).map(({ item, key }) => item[key + "Asset"]);
+  return [...siteAssets, ...Object.values(snapshot.quarters).flatMap(({ coverImageAsset, introduction, lessons }) => [
+    coverImageAsset, introduction?.imageAsset, ...(introduction?.readingImages ?? []).map(image => image.asset),
     ...lessons.flatMap(lesson => [
-      lesson.imageAsset, ...lesson.days.flatMap(day => (day.readingImages ?? []).map(image => image.asset)),
+      lesson.imageAsset, ...lesson.days.flatMap(day => [day.imageAsset, ...(day.readingImages ?? []).map(image => image.asset)]),
     ]),
-  ]).filter(Boolean);
+  ])].filter(Boolean);
 }
 
 export function resourceAssetUrls(snapshot) {
@@ -802,10 +826,12 @@ function updateNavigation(site, input) {
       ...(href.startsWith("https://") ? { external: true } : {}),
       ...(item.visible !== undefined ? { visible: asBoolean(item.visible, "Visibilidad") } : {}),
       ...(item.mobile !== undefined ? { mobile: asBoolean(item.mobile, "Visibilidad móvil") } : {}),
+      ...(item.desktop !== undefined ? { desktop: asBoolean(item.desktop, "Visibilidad en escritorio") } : {}),
+      ...(item.mobileMenu !== undefined ? { mobileMenu: asBoolean(item.mobileMenu, "Visibilidad en el menú móvil") } : {}),
     };
   });
-  requireCondition(navigation.some(item => item.section === "home" && item.visible !== false && item.href === "/"),
-    "El menú necesita un enlace visible a Inicio (/).");
+  requireCondition(navigation.some(item => item.section === "home" && item.visible !== false && item.href === "/"
+    && item.desktop !== false && item.mobileMenu !== false), "El menú necesita un enlace a Inicio (/) en escritorio y móvil.");
   site.navigation = navigation;
 }
 
@@ -838,15 +864,18 @@ function updateWidgets(site, snapshot, input) {
 function updateAppearance(site, data) {
   const input = asObject(data, "La apariencia");
   const appearance = { ...site.appearance };
+  cloneChangedText(appearance, input, { sidebarHeading: ["El título de los banners", 120, true] });
   if (Object.hasOwn(input, "brand")) {
     const brand = asObject(input.brand, "La marca");
     appearance.brand = { ...appearance.brand };
     cloneChangedText(appearance.brand, brand, {
       name: ["El nombre de la marca", 100], tagline: ["El lema", 160, true],
     });
-    if (Object.hasOwn(brand, "logo")) {
-      appearance.brand.logo = asLink(brand.logo, { image: true, optional: true, name: "La imagen del logo" });
-    }
+    updatePicture(appearance.brand, brand, "logo", "site", "logo");
+  }
+  if (Object.hasOwn(input, "header")) {
+    appearance.header = { ...appearance.header };
+    updatePicture(appearance.header, asObject(input.header, "La cabecera"), "image", "site", "cabecera");
   }
   if (Object.hasOwn(input, "sidebarBanners")) {
     const ids = new Set();
@@ -857,21 +886,89 @@ function updateAppearance(site, data) {
       ids.add(id);
       const href = asLink(banner.href, { name: "El enlace del banner" });
       requireCondition(!/^\/(?:admin|vista-editorial)(?:[/?#]|$)/i.test(href), "Selecciona un destino público para el banner.");
-      return {
+      const previous = appearance.sidebarBanners?.find(item => item.id === id);
+      const fields = {
         id, href, title: asString(banner.title, "El título", { max: 100 }),
         description: asString(banner.description ?? "", "El subtítulo", { optional: true, max: 160 }),
-        image: asLink(banner.image, { image: true, name: "La imagen del banner" }),
+        image: previous?.image,
+        ...(previous?.imageAsset && { imageAsset: previous.imageAsset }),
         alt: asString(banner.alt ?? "", "El texto alternativo", { optional: true, max: 180 }),
         ...(banner.play !== undefined && { play: asBoolean(banner.play, "El icono de video") }),
+        ...(banner.visible !== undefined && { visible: asBoolean(banner.visible, "La visibilidad del banner") }),
       };
+      updatePicture(fields, banner, "image", "site", "banner-" + id);
+      requireCondition(fields.image, "Agrega la imagen del banner.");
+      return fields;
+    });
+  }
+  if (Object.hasOwn(input, "library")) {
+    const library = asObject(input.library, "La portada de la biblioteca");
+    appearance.library = { ...appearance.library };
+    cloneChangedText(appearance.library, library, {
+      title: ["El título de la biblioteca", 120], eyebrow: ["La etiqueta de la biblioteca", 120, true],
+      subtitle: ["La descripción de la biblioteca", 320, true], materialsTitle: ["El título de los materiales", 120],
+      emptyLabel: ["El texto sin materiales", 180], imageAlt: ["El texto alternativo de la portada", 180, true],
+    });
+    updatePicture(appearance.library, library, "image", "site", "biblioteca");
+  }
+  if (Object.hasOwn(input, "archive")) {
+    const archive = asObject(input.archive, "El archivo de trimestres");
+    appearance.archive = { ...appearance.archive };
+    cloneChangedText(appearance.archive, archive, {
+      title: ["El título del archivo", 120], description: ["La descripción del archivo", 300, true],
     });
   }
   site.appearance = appearance;
 }
 
+function updateBeliefs(site, input) {
+  const data = asObject(input, "La presentación de las creencias");
+  const beliefs = {};
+  cloneChangedText(beliefs, data, {
+    title: ["El título de las creencias", 120], eyebrow: ["La etiqueta de las creencias", 100, true],
+    description: ["La presentación de las creencias", 600, true], creditLabel: ["El crédito del corpus", 120, true],
+    editionLabel: ["El nombre de la edición", 120, true],
+  });
+  for (const key of ["creditUrl", "editionUrl"]) {
+    if (Object.hasOwn(data, key)) beliefs[key] = asLink(data[key], { local: false, optional: true, name: "El enlace de procedencia" });
+  }
+  if (Object.hasOwn(data, "categories")) {
+    const ids = new Set();
+    beliefs.categories = asArray(data.categories, beliefCatalog.categories.length, "Las categorías").map(value => {
+      const entry = asObject(value, "La categoría");
+      requireCondition(beliefCatalog.categories.some(category => category.id === entry.id) && !ids.has(entry.id), "La categoría debe existir y ser única.");
+      ids.add(entry.id);
+      const category = { id: entry.id };
+      cloneChangedText(category, entry, { title: ["La etiqueta de la categoría", 120, true], alt: ["El texto alternativo", 180, true] });
+      if (Object.hasOwn(entry, "image")) category.image = asLink(entry.image, { image: true, optional: true, name: "La imagen de la categoría" });
+      return category;
+    });
+  }
+  if (Object.hasOwn(data, "cards")) {
+    const slugs = new Set();
+    beliefs.cards = asArray(data.cards, beliefCatalog.beliefs.length, "Las fichas").map(value => {
+      const entry = asObject(value, "La ficha");
+      requireCondition(beliefCatalog.beliefs.some(belief => belief.slug === entry.slug) && !slugs.has(entry.slug), "La ficha de creencia debe existir y ser única.");
+      slugs.add(entry.slug);
+      const card = { slug: entry.slug };
+      cloneChangedText(card, entry, { title: ["El título de la ficha", 180, true], summary: ["El resumen de la ficha", 1000, true] });
+      return card;
+    });
+  }
+  site.beliefs = beliefs;
+}
+
 function updateSite(snapshot, data) {
   const { site } = snapshot;
   if (Object.hasOwn(data, "appearance")) updateAppearance(site, data.appearance);
+  if (Object.hasOwn(data, "beliefs")) updateBeliefs(site, data.beliefs);
+  if (Object.hasOwn(data, "readers")) {
+    site.readers = { ...site.readers };
+    cloneChangedText(site.readers, asObject(data.readers, "Los lectores"), {
+      bibleCredit: ["El crédito del lector bíblico", 240, true], commentaryCredit: ["El crédito del comentario", 240, true],
+      articleCredit: ["El crédito de los artículos", 240, true],
+    });
+  }
   if (Object.hasOwn(data, "navigation")) updateNavigation(site, data.navigation);
   if (Object.hasOwn(data, "theme")) {
     const theme = asObject(data.theme, "La apariencia");
@@ -886,12 +983,15 @@ function updateSite(snapshot, data) {
   if (Object.hasOwn(data, "widgets")) updateWidgets(site, snapshot, data.widgets);
   if (Object.hasOwn(data, "seo")) {
     const seo = asObject(data.seo, "Los metadatos");
-    cloneChangedText(site.seo, seo, { title: ["El nombre del sitio", 96], description: ["La descripción", 255, true] });
-    if (Object.hasOwn(seo, "image")) site.seo.image = asLink(seo.image, { image: true, optional: true, name: "La imagen de portada social" });
+    cloneChangedText(site.seo, seo, { title: ["El nombre del sitio", 96], description: ["La descripción", 255, true],
+      imageAlt: ["El texto alternativo de la imagen social", 180, true] });
+    updatePicture(site.seo, seo, "image", "site", "social");
+    updatePicture(site.seo, seo, "favicon", "site", "favicon");
   }
   if (Object.hasOwn(data, "footer")) {
     const footer = asObject(data.footer, "El pie de página");
-    cloneChangedText(site.footer, footer, { brand: ["La marca", 100], credits: ["Los créditos", 180, true] });
+    cloneChangedText(site.footer, footer, { brand: ["La marca", 100], credits: ["Los créditos", 180, true],
+      featuredTitle: ["El título de los enlaces destacados", 120] });
     if (Object.hasOwn(footer, "links")) {
       site.footer.links = asArray(footer.links, 16, "Los enlaces destacados").map(value => {
         const link = asObject(value, "El enlace destacado");
@@ -985,6 +1085,7 @@ export function applyChange(snapshot, action, input, options = {}) {
       const lesson = getLesson(quarter, data.lessonId);
       cloneChangedText(lesson, data, {
         title: ["El título de la lección", 180], summary: ["El resumen", 8000, true], dateRange: ["El período", 120],
+        imageAlt: ["El texto alternativo de la carátula", 180, true],
       });
       if (Object.hasOwn(data, "image")) {
         const image = asLink(data.image, { optional: true, image: true, name: "La imagen de la lección" });

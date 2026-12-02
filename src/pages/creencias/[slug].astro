@@ -2,15 +2,21 @@
 import type { GetStaticPaths } from "astro";
 import BaseLayout from "@components/layout/BaseLayout.astro";
 import BeliefsPage from "@components/beliefs/BeliefsPage";
-import catalog from "@data/beliefs/beliefs.es.json";
+import { beliefEntries, describeBeliefCard } from "@data/beliefsPresentation";
+import { siteConfig } from "@data/siteConfig";
 
-export const getStaticPaths = (() => catalog.beliefs.map((belief) => {
-  const text = belief.paragraphs.join(" ");
+export const getStaticPaths = (() => beliefEntries.map((belief) => {
+  const presentation = siteConfig.beliefs;
+  const { title, summary } = describeBeliefCard(belief, presentation);
+  const text = summary || belief.paragraphs.join(" ");
   const boundary = text.lastIndexOf(" ", 157);
   const description = text.length > 160 ? `${text.slice(0, boundary > 100 ? boundary : 157)}…` : text;
   return {
     params: { slug: belief.slug },
-    props: { slug: belief.slug, title: belief.title, description },
+    props: {
+      slug: belief.slug, title, description,
+      image: presentation?.categories?.find(category => category.id === belief.categoryId)?.image,
+    },
   };
 })) satisfies GetStaticPaths;
 
@@ -18,18 +24,20 @@ type Props = {
   slug: string;
   title: string;
   description: string;
+  image?: string;
 };
 
-const { slug, title, description } = Astro.props;
+const { slug, title, description, image } = Astro.props;
 ---
 
 <BaseLayout
   title={`${title} | 28 creencias | Escuela Sabática`}
   activeSection="beliefs"
   description={description}
+  image={image}
   url={`/creencias/${slug}`}
 >
   <div class="content-wrap">
-    <BeliefsPage slug={slug} client:load />
+    <BeliefsPage slug={slug} presentation={siteConfig.beliefs} client:load />
   </div>
 </BaseLayout>

@@ -1,23 +1,15 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
-import catalog from "@data/beliefs/beliefs.es.json";
+import { beliefCategories as categories, beliefEntries, beliefPresentationDefaults as defaults, describeBeliefCard, describeBeliefCategory } from "@data/beliefsPresentation";
+import type { BeliefsPresentation } from "@data/siteConfig";
 import type { Belief, BeliefChapter, BeliefReference, OpenBeliefReferences } from "./types";
 import "./beliefs.css";
 import "./beliefs-reader.css";
 
 const BeliefsReader = lazy(() => import("./BeliefsReader").then(module => ({ default: module.BeliefsReader })));
-const beliefs: Belief[] = catalog.beliefs;
-const categories = catalog.categories;
+const beliefs: Belief[] = beliefEntries;
 const STORAGE_KEY = "escuela-sabatica:beliefs-explorer:v1";
-const artwork: Record<string, string> = {
-  dios: "scriptures.webp",
-  humanidad: "creation.webp",
-  salvacion: "salvation.webp",
-  iglesia: "church-v1.webp",
-  "vida-cristiana": "christian-life-v1.webp",
-  restauracion: "restoration-v1.webp",
-};
-const categoryNames: Record<string, string> = Object.fromEntries(categories.map(category => [category.id, category.title]));
+type NavigateToBelief = (slug?: string) => void;
 const normalize = (value: string) => value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es");
 const beliefHref = (belief: Belief) => `/creencias/${belief.slug}`;
 
@@ -32,26 +24,38 @@ function nextBatch(current: number, total: number) {
   return total - next <= 1 ? total : next;
 }
 
-function BeliefSelector({ currentSlug = "" }: { currentSlug?: string }) {
+function BeliefSelector({ currentSlug = "", presentation, onNavigate }: {
+  currentSlug?: string;
+  presentation?: BeliefsPresentation;
+  onNavigate?: NavigateToBelief;
+}) {
   return <label className="beliefs-selector">
     <span className="beliefs-control-label">Ir a una creencia</span>
     <span className="beliefs-select-control"><select value={currentSlug} onChange={event => {
       const selected = beliefs.find(belief => belief.slug === event.target.value);
-      if (selected && selected.slug !== currentSlug) window.location.assign(beliefHref(selected));
+      if (!selected || selected.slug === currentSlug) return;
+      if (onNavigate) onNavigate(selected.slug);
+      else window.location.assign(beliefHref(selected));
     }}>
       <option value="" disabled>Elegir una creencia</option>
-      {categories.map(category => <optgroup label={categoryNames[category.id]} key={category.id}>
-        {beliefs.filter(belief => belief.categoryId === category.id).map(belief => <option value={belief.slug} key={belief.id}>{String(belief.number).padStart(2, "0")}. {belief.title}</option>)}
+      {categories.map(category => <optgroup label={describeBeliefCategory(category.id, presentation).title} key={category.id}>
+        {beliefs.filter(belief => belief.categoryId === category.id).map(belief => <option value={belief.slug} key={belief.id}>{String(belief.number).padStart(2, "0")}. {describeBeliefCard(belief, presentation).title}</option>)}
       </optgroup>)}
     </select><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6" /></svg></span>
   </label>;
 }
 
-function ResourceCredit() {
-  return <p className="beliefs-credit">28 creencias fundamentales · Gentileza de <a href="https://www.santabiblia.cloud/beliefs" target="_blank" rel="noopener noreferrer">Santa Biblia</a> <span>(santabiblia.cloud)</span></p>;
+function ResourceCredit({ presentation }: { presentation?: BeliefsPresentation }) {
+  const creditUrl = presentation?.creditUrl || defaults.creditUrl;
+  return <p className="beliefs-credit">28 creencias fundamentales · Gentileza de <a href={creditUrl} target="_blank" rel="noopener noreferrer">{presentation?.creditLabel || defaults.creditLabel}</a>{creditUrl === defaults.creditUrl && <> <span>(santabiblia.cloud)</span></>}</p>;
 }
 
-function NotesDialog({ open, onClose, trigger }: { open: boolean; onClose: () => void; trigger: HTMLElement | null }) {
+function NotesDialog({ open, onClose, trigger, presentation }: {
+  open: boolean;
+  onClose: () => void;
+  trigger: HTMLElement | null;
+  presentation?: BeliefsPresentation;
+}) {
   const dialogRef = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -84,12 +88,12 @@ function NotesDialog({ open, onClose, trigger }: { open: boolean; onClose: () =>
         <section><h3>Exposición ampliada</h3>
           <p>La ampliación de cada tema corresponde al libro <em>Creencias de los Adventistas del Séptimo Día: Una exposición bíblica de las doctrinas fundamentales</em>, de la Asociación Ministerial de la Asociación General de la Iglesia Adventista del Séptimo Día (2006).</p>
           <p>Título original: <em>Seventh-day Adventists Believe</em>. Traducción: Armando Collins y Miguel A. Valdivia. Diagramación de interiores y tapa: Publicaciones Interamericanas. Edición en español: Asociación Casa Editora Sudamericana (ACES), 2007.</p>
-          <p><a href="https://assets.adventistconnect.org/angelesv/2026/01/26073640/28-Creencias-Fundamentales.pdf" target="_blank" rel="noopener noreferrer">Consultar la edición digital de 2007 ↗</a></p>
+          <p><a href={presentation?.editionUrl || defaults.editionUrl} target="_blank" rel="noopener noreferrer">{presentation?.editionLabel || defaults.editionLabel} ↗</a></p>
         </section>
         <section><h3>Referencias bíblicas</h3><p>Las citas bíblicas identificadas se abren en el lector modal de Escuela Sabática, con textos, versiones y comentarios de <a href="https://www.santabiblia.cloud" target="_blank" rel="noopener noreferrer">Santa Biblia</a>. La versión inicial es Reina-Valera Actualizada 2015.</p></section>
         <p className="beliefs-rights">© Asociación Ministerial de la Asociación General de la Iglesia Adventista del Séptimo Día, 2006; © ACES, 2007.</p>
         <p>Este material es un recurso de estudio independiente y no representa un sitio oficial de la Iglesia Adventista del Séptimo Día.</p>
-        <ResourceCredit />
+        <ResourceCredit presentation={presentation} />
       </div>
     </section>
   </div>, document.body);
@@ -169,23 +173,45 @@ function ExpandedBelief({ belief, onOpen }: { belief: Belief; onOpen: OpenBelief
 
 type ExplorerState = { query: string; category: string; visibleCount: number; initialBatch: number };
 
-export default function BeliefsPage({ slug }: { slug?: string }) {
+export default function BeliefsPage({ slug, presentation, onNavigate, readerSettings }: {
+  slug?: string;
+  presentation?: BeliefsPresentation;
+  onNavigate?: NavigateToBelief;
+  readerSettings?: import("@data/siteConfig").ReaderSettings;
+}) {
   const belief = slug ? beliefs.find(item => item.slug === slug) : undefined;
+  const inPreview = Boolean(onNavigate);
   const [explorer, setExplorer] = useState<ExplorerState>({ query: "", category: "all", visibleCount: 9, initialBatch: 9 });
   const [restored, setRestored] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [selection, setSelection] = useState<{ references: BeliefReference[]; title: string; trigger: HTMLElement } | null>(null);
   const notesTrigger = useRef<HTMLElement | null>(null);
+  const heroTitle = useRef<HTMLHeadingElement>(null);
+  const lastSlug = useRef(slug);
   const closeNotes = useCallback(() => setNotesOpen(false), []);
   const closeReader = useCallback(() => setSelection(null), []);
   const onOpen: OpenBeliefReferences = (references, title, trigger) => setSelection({ references, title, trigger });
+  const navigateInPreview: NavigateToBelief = target => {
+    setNotesOpen(false);
+    setSelection(null);
+    onNavigate?.(target);
+  };
+  const navigateLink = (target?: string) => onNavigate ? (event: MouseEvent<HTMLAnchorElement>) => {
+    event.preventDefault();
+    navigateInPreview(target);
+  } : undefined;
+
+  useEffect(() => {
+    if (inPreview && lastSlug.current !== slug) heroTitle.current?.focus();
+    lastSlug.current = slug;
+  }, [inPreview, slug]);
 
   useEffect(() => {
     if (slug) return;
     const initialBatch = window.matchMedia("(max-width: 620px)").matches ? 3 : 9;
     let state: ExplorerState = { query: "", category: "all", initialBatch, visibleCount: initialBatch };
     try {
-      const saved = JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null") as Partial<ExplorerState> | null;
+      const saved = inPreview ? null : JSON.parse(sessionStorage.getItem(STORAGE_KEY) || "null") as Partial<ExplorerState> | null;
       if (saved && typeof saved.query === "string" && (saved.category === "all" || categories.some(category => category.id === saved.category))) {
         state = { query: saved.query, category: saved.category!, initialBatch, visibleCount: saved.initialBatch === initialBatch ? Math.max(initialBatch, Math.min(28, Number(saved.visibleCount) || initialBatch)) : initialBatch };
       }
@@ -199,32 +225,46 @@ export default function BeliefsPage({ slug }: { slug?: string }) {
     };
     viewport.addEventListener("change", updateBatch);
     return () => viewport.removeEventListener("change", updateBatch);
-  }, [slug]);
+  }, [inPreview, slug]);
   useEffect(() => {
-    if (!restored || slug) return;
+    if (inPreview || !restored || slug) return;
     try { sessionStorage.setItem(STORAGE_KEY, JSON.stringify(explorer)); } catch { /* Storage is optional. */ }
-  }, [explorer, restored, slug]);
+  }, [explorer, inPreview, restored, slug]);
 
   const filtered = useMemo(() => {
     const query = normalize(explorer.query.trim());
-    return beliefs.filter(item => (explorer.category === "all" || item.categoryId === explorer.category)
-      && (!query || normalize(`${item.number} ${item.title} ${item.paragraphs.join(" ")} ${item.references.map(reference => reference.label).join(" ")}`).includes(query)));
-  }, [explorer.query, explorer.category]);
+    return beliefs.filter(item => {
+      if (explorer.category !== "all" && item.categoryId !== explorer.category) return false;
+      const { title, summary } = describeBeliefCard(item, presentation);
+      return !query || normalize([
+        item.number, title, item.title, summary, ...item.paragraphs, ...item.references.map(reference => reference.label),
+      ].join(" ")).includes(query);
+    });
+  }, [explorer.query, explorer.category, presentation]);
   const visible = filtered.slice(0, explorer.visibleCount);
   const openNotes = (trigger: HTMLElement) => { notesTrigger.current = trigger; setNotesOpen(true); };
   const index = belief ? beliefs.findIndex(item => item.slug === belief.slug) : -1;
   const previous = beliefs[index - 1];
   const next = beliefs[index + 1];
-  const image = `/images/beliefs/${artwork[belief?.categoryId ?? "dios"]}`;
+  const category = describeBeliefCategory(belief?.categoryId ?? "dios", presentation);
+  const card = belief ? describeBeliefCard(belief, presentation) : undefined;
+  const title = card?.title || presentation?.title || defaults.title;
+  const subtitle = belief
+    ? card?.summary || "Declaración oficial · División Sudamericana"
+    : presentation?.description || defaults.description;
 
   return <div className="beliefs-resource">
     {belief && <div className="beliefs-toolbar">
-      <a className="beliefs-back" href="/creencias"><span aria-hidden="true">←</span>Volver a las 28 creencias</a>
-      <BeliefSelector currentSlug={belief.slug} />
+      <a className="beliefs-back" href="/creencias" onClick={navigateLink()}><span aria-hidden="true">←</span>Volver a las 28 creencias</a>
+      <BeliefSelector currentSlug={belief.slug} presentation={presentation} onNavigate={onNavigate ? navigateInPreview : undefined} />
     </div>}
     <header className="beliefs-hero">
-      <div className="beliefs-hero-art" aria-hidden="true"><img src={image} alt="" width="1536" height="1024" decoding="async" /></div>
-      <div className="beliefs-hero-copy"><p className="beliefs-eyebrow">{belief ? categoryNames[belief.categoryId] : "Un recorrido de estudio"}</p><h1>{belief?.title ?? "28 creencias fundamentales"}</h1><p className="beliefs-subtitle">{belief ? "Declaración oficial · División Sudamericana" : "Una fe para vivir cada día. Explora las enseñanzas bíblicas que compartimos los adventistas del séptimo día."}</p></div>
+      <div className="beliefs-hero-art" aria-hidden={category.alt ? undefined : true}><img src={category.image} alt={category.alt} width="1536" height="1024" decoding="async" /></div>
+      <div className="beliefs-hero-copy">
+        <p className="beliefs-eyebrow">{belief ? category.title : presentation?.eyebrow || defaults.eyebrow}</p>
+        <h1 ref={heroTitle} tabIndex={inPreview ? -1 : undefined}>{title}</h1>
+        <p className="beliefs-subtitle">{subtitle}</p>
+      </div>
     </header>
 
     {belief ? <>
@@ -232,28 +272,38 @@ export default function BeliefsPage({ slug }: { slug?: string }) {
         <section aria-label="Referencias bíblicas de la declaración oficial"><OfficialReferences references={belief.references} title={belief.title} onOpen={onOpen} /></section>
         <p className="beliefs-source"><a href={belief.source.officialSpanishWebUrl} target="_blank" rel="noopener noreferrer">Ver declaración oficial en la División Sudamericana ↗</a></p>
       </article>
-      <ExpandedBelief belief={belief} onOpen={onOpen} />
+      <ExpandedBelief key={belief.slug} belief={belief} onOpen={onOpen} />
     </> : <>
       <aside className="beliefs-notice beliefs-inner" aria-label="Aviso sobre este recurso"><p>Este material es un recurso de estudio independiente y no representa un sitio oficial de la Iglesia Adventista del Séptimo Día. Para más detalles sobre el texto que se presenta a continuación, consulta las <button type="button" className="beliefs-notes-link" aria-haspopup="dialog" onClick={event => openNotes(event.currentTarget)}>Notas sobre la versión</button>.</p></aside>
       <section className="beliefs-explorer beliefs-inner" aria-labelledby="belief-list-heading">
         <div className="beliefs-explorer-heading"><div><p className="beliefs-eyebrow">Un recorrido por nuestra fe</p><h2 id="belief-list-heading">Encuentra un tema para explorar.</h2></div></div>
         <div className="beliefs-tools">
           <label className="beliefs-search-field"><span className="beliefs-control-label">Buscar creencias</span><span className="beliefs-search"><svg aria-hidden="true" focusable="false" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4 4" /></svg><input type="search" placeholder="Título, tema o cita bíblica" value={explorer.query} onChange={event => setExplorer(current => ({ ...current, query: event.target.value, visibleCount: current.initialBatch }))} /></span></label>
-          <BeliefSelector />
+          <BeliefSelector presentation={presentation} onNavigate={onNavigate ? navigateInPreview : undefined} />
         </div>
-        <div className="beliefs-categories" role="group" aria-label="Filtrar por tema"><button type="button" aria-pressed={explorer.category === "all"} onClick={() => setExplorer(current => ({ ...current, category: "all", visibleCount: current.initialBatch }))}>Todas <span>28</span></button>{categories.map(category => <button type="button" key={category.id} aria-pressed={explorer.category === category.id} onClick={() => setExplorer(current => ({ ...current, category: category.id, visibleCount: current.initialBatch }))}>{categoryNames[category.id]} <span>{category.beliefNumbers.length}</span></button>)}</div>
+        <div className="beliefs-categories" role="group" aria-label="Filtrar por tema"><button type="button" aria-pressed={explorer.category === "all"} onClick={() => setExplorer(current => ({ ...current, category: "all", visibleCount: current.initialBatch }))}>Todas <span>28</span></button>{categories.map(category => <button type="button" key={category.id} aria-pressed={explorer.category === category.id} onClick={() => setExplorer(current => ({ ...current, category: category.id, visibleCount: current.initialBatch }))}>{describeBeliefCategory(category.id, presentation).title} <span>{category.beliefNumbers.length}</span></button>)}</div>
         <p className="beliefs-count" role="status" aria-live="polite">Mostrando {visible.length} de {filtered.length} {filtered.length === 1 ? "creencia" : "creencias"}</p>
-        {visible.length ? <><div className="beliefs-grid" id="belief-grid">{visible.map(item => <a className="beliefs-card" href={beliefHref(item)} key={item.id} aria-label={`${item.number}. ${item.title}: leer creencia`}>
-          <span className="beliefs-card-art" aria-hidden="true"><img src={`/images/beliefs/${artwork[item.categoryId]}`} alt="" width="1536" height="1024" loading="lazy" decoding="async" /><span className="beliefs-number">{String(item.number).padStart(2, "0")}</span></span>
-          <span className="beliefs-card-copy"><span className="beliefs-card-category">{categoryNames[item.categoryId]}</span><strong className="beliefs-card-title">{item.title}</strong><span className="beliefs-card-excerpt">{excerpt(item.paragraphs[0])}</span><span className="beliefs-card-footer"><span>{item.references.length} pasajes bíblicos</span><span>Leer creencia <span aria-hidden="true">→</span></span></span></span>
-        </a>)}</div>{visible.length < filtered.length && <button className="beliefs-more" type="button" aria-controls="belief-grid" onClick={() => setExplorer(current => ({ ...current, visibleCount: nextBatch(current.visibleCount, filtered.length) }))}>Mostrar {nextBatch(explorer.visibleCount, filtered.length) - visible.length} {nextBatch(explorer.visibleCount, filtered.length) - visible.length === 1 ? "creencia" : "creencias"} más <span aria-hidden="true">⌄</span></button>}</>
+        {visible.length ? <><div className="beliefs-grid" id="belief-grid">{visible.map(item => {
+          const category = describeBeliefCategory(item.categoryId, presentation);
+          const { title, summary } = describeBeliefCard(item, presentation);
+          return <a className="beliefs-card" href={beliefHref(item)} onClick={navigateLink(item.slug)} key={item.id} aria-label={`${item.number}. ${title}: leer creencia`}>
+            <span className="beliefs-card-art" aria-hidden={category.alt ? undefined : true}>
+              <img src={category.image} alt={category.alt} width="1536" height="1024" loading="lazy" decoding="async" />
+              <span className="beliefs-number" aria-hidden="true">{String(item.number).padStart(2, "0")}</span>
+            </span>
+            <span className="beliefs-card-copy"><span className="beliefs-card-category">{category.title}</span><strong className="beliefs-card-title">{title}</strong><span className="beliefs-card-excerpt">{summary || excerpt(item.paragraphs[0])}</span><span className="beliefs-card-footer"><span>{item.references.length} pasajes bíblicos</span><span>Leer creencia <span aria-hidden="true">→</span></span></span></span>
+          </a>;
+        })}</div>{visible.length < filtered.length && <button className="beliefs-more" type="button" aria-controls="belief-grid" onClick={() => setExplorer(current => ({ ...current, visibleCount: nextBatch(current.visibleCount, filtered.length) }))}>Mostrar {nextBatch(explorer.visibleCount, filtered.length) - visible.length} {nextBatch(explorer.visibleCount, filtered.length) - visible.length === 1 ? "creencia" : "creencias"} más <span aria-hidden="true">⌄</span></button>}</>
           : <div className="beliefs-empty"><p>No encontramos una creencia para esa búsqueda.</p><button type="button" onClick={() => setExplorer(current => ({ ...current, query: "", category: "all", visibleCount: current.initialBatch }))}>Limpiar búsqueda</button></div>}
       </section>
     </>}
 
-    <footer className="beliefs-footer"><button className="beliefs-notes-link" type="button" aria-haspopup="dialog" onClick={event => openNotes(event.currentTarget)}>Notas sobre la versión <span aria-hidden="true">↗</span></button><ResourceCredit /></footer>
-    {belief && <nav className="beliefs-pager" aria-label="Recorrer las 28 creencias"><a href={previous ? beliefHref(previous) : "/creencias"}><span aria-hidden="true">←</span><span><small>{previous ? "Creencia anterior" : "El recorrido completo"}</small><strong>{previous?.title ?? "Las 28 creencias"}</strong></span></a>{next && <a href={beliefHref(next)}><span><small>Creencia siguiente</small><strong>{next.title}</strong></span><span aria-hidden="true">→</span></a>}</nav>}
-    <NotesDialog open={notesOpen} onClose={closeNotes} trigger={notesTrigger.current} />
-    {selection && <Suspense fallback={<p className="beliefs-status" role="status">Abriendo el lector bíblico…</p>}><BeliefsReader references={selection.references} title={selection.title} returnFocus={selection.trigger} onClose={closeReader} /></Suspense>}
+    <footer className="beliefs-footer"><button className="beliefs-notes-link" type="button" aria-haspopup="dialog" onClick={event => openNotes(event.currentTarget)}>Notas sobre la versión <span aria-hidden="true">↗</span></button><ResourceCredit presentation={presentation} /></footer>
+    {belief && <nav className="beliefs-pager" aria-label="Recorrer las 28 creencias">
+      <a href={previous ? beliefHref(previous) : "/creencias"} onClick={navigateLink(previous?.slug)}><span aria-hidden="true">←</span><span><small>{previous ? "Creencia anterior" : "El recorrido completo"}</small><strong>{previous ? describeBeliefCard(previous, presentation).title : "Las 28 creencias"}</strong></span></a>
+      {next && <a href={beliefHref(next)} onClick={navigateLink(next.slug)}><span><small>Creencia siguiente</small><strong>{describeBeliefCard(next, presentation).title}</strong></span><span aria-hidden="true">→</span></a>}
+    </nav>}
+    <NotesDialog open={notesOpen} onClose={closeNotes} trigger={notesTrigger.current} presentation={presentation} />
+    {selection && <Suspense fallback={<p className="beliefs-status" role="status">Abriendo el lector bíblico…</p>}><BeliefsReader references={selection.references} title={selection.title} returnFocus={selection.trigger} onClose={closeReader} settings={readerSettings} /></Suspense>}
   </div>;
 }

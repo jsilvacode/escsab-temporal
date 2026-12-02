@@ -29,6 +29,8 @@ export type LessonDay = {
   title: string;
   subtitle?: string;
   image?: string;
+  imageAlt?: string;
+  imageAsset?: ManagedEditorialImage;
   audio?: AudioResource;
   keyVerse?: BibleRefContent;
   studyReferences?: BibleReference[];
@@ -49,6 +51,7 @@ export type Lesson = {
   endDate?: string;
   summary?: string;
   image?: string;
+  imageAlt?: string;
   imageAsset?: ManagedEditorialImage;
   keyVerse?: BibleRefContent;
   days: LessonDay[];
@@ -68,6 +71,8 @@ export type Quarter = {
   quarterNumber: 1 | 2 | 3 | 4;
   description: string;
   coverImage?: string;
+  coverImageAlt?: string;
+  coverPosition?: "top" | "center" | "bottom";
   coverImageAsset?: ManagedEditorialImage;
   introduction?: {
     subtitle?: string;

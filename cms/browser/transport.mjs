@@ -8,6 +8,7 @@ import { editorialResourcePath, mergeEditorialSnapshot, publishableSnapshot, rev
 import { pendingEditorialPieces, projectEditorialSelection, releasePages } from "../lib/editorial-selection.mjs";
 import { discoverResourceIndex } from "../lib/resource-discovery.mjs";
 import { inspectCandidate, resourceAt } from "../lib/resource-media.mjs";
+import { resolveSiteImages } from "../lib/site-images.mjs";
 import { githubClient, repository } from "./github.mjs";
 import { analyzeSource, downloadSource, prepareAsset, publicSource, readingImageCapture, validateLocalAsset } from "./import.mjs";
 import { sandboxClient } from "./sandbox.mjs";
@@ -236,7 +237,10 @@ async function recoverImport(state, data, vault) {
 
 function edit(state, { action, data }) {
   let snapshot = state.draft.snapshot;
-  if (action === "reading-image.attach") {
+  if (action === "site.update") {
+    const fields = resolveSiteImages(data, id => Object.hasOwn(state.assets, id) && state.assets[id]);
+    snapshot = applyChange(snapshot, action, fields);
+  } else if (action === "reading-image.attach") {
     const asset = Object.hasOwn(state.assets, data.assetId) && state.assets[data.assetId];
     if (asset?.kind !== "image") throw new Error("Selecciona una imagen PNG, JPG, GIF o WebP.");
     snapshot = applyChange(snapshot, action, { ...data, asset });
@@ -276,9 +280,15 @@ function edit(state, { action, data }) {
     }
     snapshot = applyChange(snapshot, action, fields);
   } else {
-    const { contentSource: _source, readingImages: _readingImages, ...fields } = data;
-    if (action === "day.update" && typeof fields.contentMarkdown === "string" && !fields.studyReferences) {
-      fields.studyReferences = referenceLabels(fields.contentMarkdown).slice(0, 150);
+    const { contentSource: _source, readingImages: _readingImages, imageAsset: _image, imageAssetId, ...fields } = data;
+    if (action === "day.update") {
+      if (imageAssetId) {
+        fields.imageAsset = Object.hasOwn(state.assets, imageAssetId) && state.assets[imageAssetId];
+        if (fields.imageAsset?.kind !== "image") throw new Error("Selecciona otra vez la imagen de la lectura.");
+      }
+      if (typeof fields.contentMarkdown === "string" && !fields.studyReferences) {
+        fields.studyReferences = referenceLabels(fields.contentMarkdown).slice(0, 150);
+      }
     }
     snapshot = applyChange(snapshot, action, fields, { allowTestActivation: state.staging });
   }

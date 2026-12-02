@@ -1,26 +1,17 @@
 import type { Quarter } from "@app-types/lesson";
 import { ManuscriptReader } from "@components/lesson/ManuscriptReader";
+import { introductionDetails } from "@data/siteAppearance.mjs";
+import type { ReaderSettings } from "@data/siteConfig";
 
 type IntroQuarter = Pick<Quarter, "id" | "title" | "description" | "coverImage" | "introduction">;
 
-export function introductionDetails(quarter: IntroQuarter): NonNullable<Quarter["introduction"]> {
-  return quarter.introduction ?? (quarter.id === "2026-q3" ? {
-    subtitle: "Primera y Segunda a los Corintios",
-    videoUrl: "/videos/invitacion-estudio-corintios.mp4",
-    videoCaption: "Adenilton T. de Aguiar presenta los 13 temas del trimestre",
-  } : {});
-}
-
-export function introReaderImage(quarter: IntroQuarter) {
-  const historicalQuarter = quarter.id === "2026-q3" || quarter.id === "2026-q4";
-  return quarter.coverImage ?? (historicalQuarter ? introductionDetails(quarter).image : undefined);
-}
-
-export function QuarterIntroduction({ quarter }: { quarter: IntroQuarter }) {
-  const intro = introductionDetails(quarter);
+export function QuarterIntroduction({ quarter, readerSettings }: { quarter: IntroQuarter; readerSettings?: ReaderSettings }) {
+  const intro: NonNullable<Quarter["introduction"]> = introductionDetails(quarter);
   // Q3 has a historical byline in the final paragraph rather than a field.
   const paragraphs = quarter.description.split(/\n\n/);
-  const historicByline = quarter.id === "2026-q3" && !intro.contentSource ? paragraphs.pop()?.trim() : "";
+  const last = paragraphs.at(-1)?.trim();
+  const historicByline = quarter.id === "2026-q3" && last?.startsWith("Adenilton Tavares de Aguiar, PhD, es profesor")
+    ? paragraphs.pop()?.trim() : "";
   const byline = intro.author || historicByline;
   const bioStart = intro.author && intro.authorBio?.startsWith(intro.author + " ")
     ? intro.authorBio.slice(intro.author.length).trimStart() : null;
@@ -34,7 +25,7 @@ export function QuarterIntroduction({ quarter }: { quarter: IntroQuarter }) {
           <h3 className="manuscript-subtitle">{intro.subtitle || quarter.title}</h3>
           {intro.image && <img className="manuscript-image" src={intro.image} alt={intro.imageAlt || ("Imagen de la introducción: " + (intro.subtitle || quarter.title))} loading="lazy" />}
           {paragraphs.filter(part => part.trim()).map((paragraph, index) => (
-            <ManuscriptReader key={index} text={paragraph.trim()} images={intro.readingImages} />
+            <ManuscriptReader key={index} text={paragraph.trim()} images={intro.readingImages} readerSettings={readerSettings} />
           ))}
           {byline && <p className="manuscript-author">{byline}</p>}
           {biography && <p>{biography}</p>}

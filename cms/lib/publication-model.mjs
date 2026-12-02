@@ -20,7 +20,7 @@ export function publishableSnapshot(snapshot, live) {
 export function editorialResourcePath(url) {
   const allowed = typeof url === "string" && (
     /^\/recursos\/\d{4}-q[1-4]\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/i.test(url)
-    || /^\/images\/editorial\/\d{4}-q[1-4]\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/i.test(url)
+    || /^\/images\/editorial\/(?:\d{4}-q[1-4]|site)\/(?:[a-z0-9][a-z0-9._-]*\/)*[a-z0-9][a-z0-9._-]*$/i.test(url)
   );
   if (!allowed || url.split("/").some(segment => segment === "." || segment === "..")) {
     throw new Error("El archivo no tiene una ruta editorial válida.");

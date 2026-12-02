@@ -1,11 +1,12 @@
 import type { SidebarBanner } from "@data/siteConfig";
 
-export function SidebarBanners({ banners }: { banners: SidebarBanner[] }) {
-  if (!banners.length) return null;
+export function SidebarBanners({ banners, heading }: { banners: SidebarBanner[]; heading: string }) {
+  const visible = banners.filter(banner => banner.visible !== false);
+  if (!visible.length) return null;
   return (
     <div className="sidebar-covers">
-      <h3 className="sidebar-complementos-heading">Complementos para tu estudio diario</h3>
-      {banners.map(banner => {
+      {heading && <h3 className="sidebar-complementos-heading">{heading}</h3>}
+      {visible.map(banner => {
         const external = banner.href.startsWith("https://");
         return (
           <a key={banner.id} className="sidebar-cover-card" href={banner.href}

@@ -4,6 +4,7 @@ import {
   readingPreview, referencesList, select, setFeedback, status, table, confirmDialog, trackSubmission,
 } from "./dom.mjs";
 import { showEditorialPreview } from "./editorial-preview.mjs";
+import { introductionDetails } from "../../src/data/siteAppearance.mjs";
 import { openContextImport } from "./context-import.mjs";
 
 export function catalogQuarters(ctx) {
@@ -328,7 +329,7 @@ async function hydrateImage(ctx, img, asset) {
   }
 }
 
-function imageUploadField(ctx, name, label, currentUrl, currentAsset, editable = true) {
+export function imageUploadField(ctx, name, label, currentUrl, currentAsset, editable = true) {
   const picker = input(name, "", {
     type: "file", accept: ".png,.jpg,.jpeg,.gif,.webp", hidden: true, disabled: !editable, "aria-label": label,
   });
@@ -372,6 +373,7 @@ function imageUploadField(ctx, name, label, currentUrl, currentAsset, editable =
     filename.textContent = selected.name;
   });
   return {
+    file: () => picker.files?.[0],
     node: el("div", { class: "field image-upload-field" },
       el("span", {}, label), preview, el("div", { class: "row" }, control, filename), picker, help),
     saved(file, asset) {
@@ -386,7 +388,7 @@ function imageUploadField(ctx, name, label, currentUrl, currentAsset, editable =
   };
 }
 
-async function uploadImage(ctx, file) {
+export async function uploadImage(ctx, file) {
   const data = new FormData();
   data.append("file", file, file.name);
   const response = await ctx.draftRequest("assets", { method: "POST", data });
@@ -471,27 +473,42 @@ function editorField(label, control, editable) {
 function quarterCover(ctx, quarter) {
   const editable = ctx.canEdit;
   const image = imageUploadField(ctx, "coverFile", "Adjuntar portada del trimestre", quarter.coverImage, quarter.coverImageAsset, editable);
+  let currentImageUrl = quarter.coverImage ?? "";
+  const imageUrl = input("coverImage", currentImageUrl, { disabled: !editable });
   const form = el("form", { class: "stack-compact" },
     el("div", { class: "form-grid" },
       field("Título del trimestre", input("title", quarter.title, { required: true, disabled: !editable })),
       field("Período visible", input("dateRange", quarter.dateRange, { required: true, disabled: !editable })),
-      field("Subtítulo", input("subtitle", quarter.subtitle ?? "", { disabled: !editable }), { wide: true })),
-    image.node, editable ? button("Guardar portada", { type: "submit", appearance: "secondary" }) : null);
+      field("Subtítulo", input("subtitle", quarter.subtitle ?? "", { disabled: !editable }), { wide: true }),
+      field("Dirección de la portada", imageUrl),
+      field("Texto alternativo de la portada", input("coverImageAlt", quarter.coverImageAlt ?? quarter.title, { disabled: !editable, maxlength: 180 })),
+      field("Encuadre de la portada", select("coverPosition", [["", "Habitual"], ["top", "Parte superior"],
+        ["center", "Centro"], ["bottom", "Parte inferior"]], quarter.coverPosition ?? "", { disabled: !editable }))),
+    image.node, el("details", { class: "disclosure", open: Boolean(quarter.keyVerse) }, el("summary", {}, "Versículo de la portada"),
+      field("Referencia", input("keyVerseReference", quarter.keyVerse?.reference?.display, { disabled: !editable, maxlength: 100 })),
+      field("Texto del versículo", area("keyVerseText", quarter.keyVerse?.text, { disabled: !editable, rows: 3 }))),
+    editable ? button("Guardar portada", { type: "submit", appearance: "secondary" }) : null);
   if (editable) bindForm(form, async (data, _, _event, { background }) => {
     const file = data.get("coverFile");
     const coverImageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
     const result = await ctx.change("quarter.update", {
       quarterId: quarter.id, title: data.get("title"), dateRange: data.get("dateRange"), subtitle: data.get("subtitle"),
+      coverImageAlt: data.get("coverImageAlt"), coverPosition: data.get("coverPosition"),
+      keyVerseReference: data.get("keyVerseReference"), keyVerseText: data.get("keyVerseText"),
+      ...(!coverImageAssetId && data.get("coverImage") !== currentImageUrl && { coverImage: data.get("coverImage") }),
       ...(coverImageAssetId && { coverImageAssetId }),
     }, "Portada guardada.", { background });
-    image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.coverImageAsset);
+    const savedQuarter = result.draft?.snapshot?.quarters[quarter.id];
+    currentImageUrl = savedQuarter?.coverImage ?? "";
+    if (coverImageAssetId && imageUrl.value === data.get("coverImage")) imageUrl.value = currentImageUrl;
+    image.saved(file, savedQuarter?.coverImageAsset);
   }, { autosave: privateEditing(ctx) });
   return card("Portada del trimestre", form);
 }
 
 function quarterIntroduction(ctx, quarter) {
   const editable = ctx.canEdit;
-  const intro = quarter.introduction ?? {};
+  const intro = introductionDetails(quarter);
   const image = imageUploadField(ctx, "introductionImage", "Adjuntar imagen de la introducción", intro.image, intro.imageAsset, editable);
   const content = area("introductionText", quarter.description ?? "", { class: "editor-body", readonly: !editable, rows: 12 });
   const form = el("form", { class: "stack-compact" },
@@ -526,7 +543,8 @@ function lessonDetails(ctx, quarter, lesson) {
   const form = el("form", { class: "stack-compact" },
     el("div", { class: "form-grid" },
       field("Título de la lección", input("title", lesson.title, { disabled: !ctx.canEdit, required: true })),
-      field("Rango de fechas", input("dateRange", lesson.dateRange, { disabled: !ctx.canEdit }))),
+      field("Rango de fechas", input("dateRange", lesson.dateRange, { disabled: !ctx.canEdit })),
+      field("Texto alternativo de la carátula", input("imageAlt", lesson.imageAlt ?? lesson.title, { disabled: !ctx.canEdit, maxlength: 180 }))),
     editorField("Resumen", area("summary", lesson.summary, { rows: "2", disabled: !ctx.canEdit }), ctx.canEdit),
     image.node,
     ctx.canEdit ? button("Guardar ficha", { type: "submit", appearance: "secondary" }) : null);
@@ -535,7 +553,8 @@ function lessonDetails(ctx, quarter, lesson) {
     const imageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
     const result = await ctx.change("lesson.update", {
       quarterId: quarter.id, lessonId: lesson.id, title: data.get("title"),
-      dateRange: data.get("dateRange"), summary: data.get("summary"), ...(imageAssetId && { imageAssetId }),
+      dateRange: data.get("dateRange"), summary: data.get("summary"), imageAlt: data.get("imageAlt"),
+      ...(imageAssetId && { imageAssetId }),
     }, "Ficha de lección guardada.", { background });
     image.saved(file, result.draft?.snapshot?.quarters[quarter.id]?.lessons.find(item => item.id === lesson.id)?.imageAsset);
   }, { autosave: privateEditing(ctx) });
@@ -544,6 +563,9 @@ function lessonDetails(ctx, quarter, lesson) {
 
 function editDay(ctx, quarter, lesson, day) {
   const editable = ctx.canEdit;
+  const image = imageUploadField(ctx, "dailyImageFile", "Adjuntar imagen del día", day.image, day.imageAsset, editable);
+  let currentImageUrl = day.image ?? "";
+  const imageUrl = input("image", currentImageUrl, { disabled: !editable });
   const content = area("contentMarkdown", dayText(day), { class: "editor-body", readonly: !editable, rows: "12" });
   const previewTitle = el("h3", {}, day.title || "Sin título");
   const preview = el("div", { class: "preview" }, previewTitle, readingPreview(content.value));
@@ -582,17 +604,33 @@ function editDay(ctx, quarter, lesson, day) {
   const form = el("form", { class: "stack-compact" },
     el("div", { class: "form-grid" },
       field("Título del día", title), field("Fecha", input("date", day.date, { type: "date", readonly: !editable })),
+      field("Subtítulo del día", input("subtitle", day.subtitle, { readonly: !editable, maxlength: 500 }), { wide: true }),
       field("Referencia del versículo clave", verseRef),
       field("Texto del versículo clave", verseText, { wide: true })),
     editorField("Lectura", content, editable),
+    el("details", { class: "disclosure" }, el("summary", {}, "Imagen del día"),
+      el("div", { class: "form-grid" },
+        field("Dirección de la imagen del día", imageUrl),
+        field("Texto alternativo de la imagen del día", input("imageAlt", day.imageAlt ?? "Imagen de lectura: " + day.title,
+          { disabled: !editable, maxlength: 180 }))), image.node),
     editable ? button("Guardar lectura", { type: "submit" }) : null);
-  if (editable) bindForm(form, (data, _, _event, { background }) => ctx.change("day.update", {
-    quarterId: quarter.id, lessonId: lesson.id, dayId: day.id,
-    title: data.get("title"), date: data.get("date"),
-    keyVerseText: data.get("keyVerseText"), keyVerseReference: data.get("keyVerseReference"),
-    contentMarkdown: data.get("contentMarkdown"),
-  }, "Lectura guardada.", { background, selection: { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id } }),
-  { autosave: privateEditing(ctx) });
+  if (editable) bindForm(form, async (data, _, _event, { background }) => {
+    const file = data.get("dailyImageFile");
+    const imageAssetId = file?.size ? await uploadImage(ctx, file) : undefined;
+    const result = await ctx.change("day.update", {
+      quarterId: quarter.id, lessonId: lesson.id, dayId: day.id,
+      title: data.get("title"), subtitle: data.get("subtitle"), date: data.get("date"),
+      keyVerseText: data.get("keyVerseText"), keyVerseReference: data.get("keyVerseReference"),
+      contentMarkdown: data.get("contentMarkdown"),
+      imageAlt: data.get("imageAlt"), ...(!imageAssetId && data.get("image") !== currentImageUrl && { image: data.get("image") }),
+      ...(imageAssetId && { imageAssetId }),
+    }, "Lectura guardada.", { background, selection: { quarterId: quarter.id, lessonId: lesson.id, dayId: day.id } });
+    const savedDay = result.draft?.snapshot?.quarters[quarter.id]?.lessons.find(item => item.id === lesson.id)
+      ?.days.find(item => item.id === day.id);
+    currentImageUrl = savedDay?.image ?? "";
+    if (imageAssetId && imageUrl.value === data.get("image")) imageUrl.value = currentImageUrl;
+    image.saved(file, savedDay?.imageAsset);
+  }, { autosave: privateEditing(ctx) });
   const origin = day.contentSource;
   const provenance = origin ? el("div", { class: "notice wrap small" },
     "Origen: ", origin.name ?? origin.file ?? origin.originUrl ?? origin.url ?? origin.kind ?? "archivo importado",

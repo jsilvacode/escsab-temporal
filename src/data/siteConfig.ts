@@ -1,4 +1,5 @@
 import config from "./site-config.json";
+import type { ManagedEditorialImage } from "@app-types/lesson";
 
 export type NavSection = "home" | "lessons" | "resources" | "beliefs" | "bible" | "archive" | "custom";
 export type NavItem = {
@@ -8,6 +9,8 @@ export type NavItem = {
   external?: boolean;
   visible?: boolean;
   mobile?: boolean;
+  desktop?: boolean;
+  mobileMenu?: boolean;
 };
 
 type Palette = "clasica" | "azul" | "oliva";
@@ -39,21 +42,45 @@ export type SidebarBanner = {
   description: string;
   href: string;
   image: string;
+  imageAsset?: ManagedEditorialImage;
   alt: string;
   play?: boolean;
+  visible?: boolean;
 };
+
+export type BeliefsPresentation = {
+  eyebrow?: string;
+  title?: string;
+  description?: string;
+  creditLabel?: string;
+  creditUrl?: string;
+  editionLabel?: string;
+  editionUrl?: string;
+  categories?: { id: string; title?: string; image?: string; alt?: string }[];
+  cards?: { slug: string; title?: string; summary?: string }[];
+};
+
+export type ReaderSettings = { bibleCredit?: string; commentaryCredit?: string; articleCredit?: string };
 
 export type SiteConfig = {
   schemaVersion: number;
   navigation: NavItem[];
   appearance?: {
-    brand?: { name?: string; tagline?: string; logo?: string };
+    brand?: { name?: string; tagline?: string; logo?: string; logoAsset?: ManagedEditorialImage };
+    header?: { image?: string; imageAsset?: ManagedEditorialImage };
+    sidebarHeading?: string;
     sidebarBanners?: SidebarBanner[];
+    library?: { title?: string; eyebrow?: string; subtitle?: string; materialsTitle?: string; emptyLabel?: string;
+      image?: string; imageAlt?: string; imageAsset?: ManagedEditorialImage };
+    archive?: { title?: string; description?: string };
   };
+  beliefs?: BeliefsPresentation;
+  readers?: ReaderSettings;
   theme: { palette: Palette; readingFont: ReadingFont; accent?: string };
   widgets: SiteWidget[];
-  seo: { title: string; description: string; image: string };
-  footer: { brand: string; credits: string; links: FeaturedLink[] };
+  seo: { title: string; description: string; image: string; imageAsset?: ManagedEditorialImage;
+    imageAlt?: string; favicon?: string; faviconAsset?: ManagedEditorialImage };
+  footer: { brand: string; credits: string; featuredTitle?: string; links: FeaturedLink[] };
 };
 
 export const siteConfig = config as SiteConfig;

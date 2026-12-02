@@ -48,6 +48,10 @@
   content: "";
 }
 .beliefs-hero-copy { position: relative; width: 100%; max-width: 40rem; min-width: 0; }
+.beliefs-hero-copy,
+.beliefs-card-copy,
+.beliefs-categories button,
+.beliefs-credit { overflow-wrap: anywhere; }
 .beliefs-hero-copy h1 { max-width: 26ch; margin: 0; color: var(--beliefs-ink); font: 400 clamp(1.875rem, 4vw, 2.625rem)/1.15 var(--beliefs-display); letter-spacing: -.035em; text-wrap: balance; }
 .beliefs-hero-copy > p:not(.beliefs-eyebrow) { max-width: 36rem; margin: 13px 0 0; color: var(--beliefs-muted); font: 400 1rem/1.75 var(--beliefs-reading); }
 .beliefs-eyebrow { margin: 0 0 10px; color: var(--beliefs-gold); font-size: .6875rem; font-weight: 650; line-height: 1.5; letter-spacing: .13em; text-transform: uppercase; }

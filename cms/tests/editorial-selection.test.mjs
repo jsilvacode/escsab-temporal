@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { createBrowserRequest } from "../browser/transport.mjs";
 import { applyChange, applyDueActivation, loadSnapshot, publicationIssues, resourceAssetUrls } from "../lib/catalog.mjs";
 import { pendingEditorialPieces, projectEditorialSelection, releasePages, reverseEditorialPublication } from "../lib/editorial-selection.mjs";
-import { mergeEditorialSnapshot } from "../lib/publication-model.mjs";
+import { editorialResourcePath, mergeEditorialSnapshot } from "../lib/publication-model.mjs";
+import { resolveSiteImages } from "../lib/site-images.mjs";
 import { readerQuarter } from "../../src/lib/editorialVisibility.mjs";
+import { introductionDetails, libraryPresentation, pageMetadata } from "../../src/data/siteAppearance.mjs";
 import { findBibleReferenceMatches } from "../../src/lib/bibleReferenceParser.ts";
 import { groupReadingLines } from "../../src/lib/readingMarkdown.ts";
 
@@ -34,6 +37,53 @@ function introAndLesson(base) {
   }
   return draft;
 }
+
+test("la marca, la portada de biblioteca y el favicon viajan con la pieza de apariencia", () => {
+  const base = loadSnapshot(root);
+  const input = {
+    appearance: { brand: { name: "Marca de ensayo", logoAssetId: "logo" },
+      library: { title: "Recursos revisados", imageAssetId: "logo" } },
+    seo: { title: "Escuela de ensayo", description: "Descripción de ensayo", faviconAssetId: "logo" },
+  };
+  assert.throws(() => resolveSiteImages(input, () => undefined), /Selecciona otra vez/);
+  const appearance = applyChange(base, "site.update", resolveSiteImages(input, id => id === "logo" && asset));
+  const withBeliefs = applyChange(appearance, "site.update", {
+    beliefs: { title: "Creencias para el estudio", cards: [{ slug: "las-sagradas-escrituras", title: "La Escritura" }] },
+    readers: { bibleCredit: "Crédito de prueba" },
+  });
+  const live = projectEditorialSelection(base, withBeliefs, ["site"]);
+  const targets = [live.site.appearance.brand.logo, live.site.appearance.library.image, live.site.seo.favicon];
+  assert.equal(targets.length, new Set(targets).size);
+  for (const url of targets) {
+    assert.match(editorialResourcePath(url), /^public\/images\/editorial\/site\//);
+    assert.ok(resourceAssetUrls(live).some(entry => entry.url === url && entry.sha256 === asset.sha256));
+  }
+  assert.equal(pageMetadata(live.site, { path: "/" }).favicon, targets[2]);
+  assert.equal(libraryPresentation(live.site, live.quarters["2026-q4"]).title, "Recursos revisados");
+  assert.deepEqual(live.site.beliefs, base.site.beliefs);
+  assert.deepEqual(live.site.readers, base.site.readers);
+  const cleared = applyChange(live, "site.update", { appearance: { brand: { logo: "" } } });
+  assert.ok(!resourceAssetUrls(cleared).some(entry => entry.url === targets[0]));
+});
+
+test("la vista histórica conserva el video al editar la introducción y cada día conserva su foto", () => {
+  const base = loadSnapshot(root);
+  const id = "2026-q3";
+  const historicalLessonId = base.quarters[id].lessons[0].id;
+  const oldIntroduction = introductionDetails(base.quarters[id]);
+  const edited = applyChange(base, "quarter.update", { quarterId: id, introduction: { author: "Autora de prueba histórica" } });
+  assert.equal(introductionDetails(edited.quarters[id]).videoUrl, oldIntroduction.videoUrl);
+  const shown = applyChange(edited, "day.update", {
+    quarterId: id, lessonId: historicalLessonId, dayId: "sabado", imageAsset: asset, imageAlt: "Fotografía de prueba", subtitle: "Lectura de prueba",
+  });
+  const selected = projectEditorialSelection(base, shown, [id + "/" + historicalLessonId + "/sabado"]);
+  const saturday = selected.quarters[id].lessons[0].days[0];
+  assert.equal(saturday.imageAlt, "Fotografía de prueba");
+  assert.equal(saturday.image, saturday.imageAsset.url);
+  assert.ok(resourceAssetUrls(selected).some(entry => entry.url === saturday.image));
+  assert.equal(selected.quarters[id].lessons[0].days[1].image, base.quarters[id].lessons[0].days[1].image);
+  assert.deepEqual(selected.quarters[id].introduction, base.quarters[id].introduction);
+});
 
 test("publicar solo introducción deja la lección y las dos imágenes en el borrador", () => {
   const base = loadSnapshot(root);
@@ -90,11 +140,14 @@ test("entrar, guardar, deshacer y recargar funcionan sin enviar datos a GitHub",
   t.after(() => { delete globalThis.location; delete globalThis.document; });
   let stored;
   let unlocked;
+  const storedImages = new Map();
   const vault = {
     get unlocked() { return unlocked; },
     exists: async () => Boolean(stored),
     unlock: async (_, initial) => { unlocked = true; stored ??= structuredClone(initial); },
     lock: () => { unlocked = false; },
+    getAsset: async checksum => storedImages.get(checksum),
+    putAsset: async (bytes, checksum) => { storedImages.set(checksum, bytes); },
     transact: async operation => {
       const data = structuredClone(stored);
       const { value, write } = await operation(data) ?? {};
@@ -150,6 +203,17 @@ test("entrar, guardar, deshacer y recargar funcionan sin enviar datos a GitHub",
   assert.deepEqual(verifyPages, ["/trimestres/2027-q1/"]);
   assert.equal(finished.draft.snapshot.quarters[quarterId].lessons[0].days[0].contentMarkdown, "Contenido pendiente");
   assert.equal(finished.pieces.some(piece => piece.id === intro), false);
+
+  const contents = await readFile(new URL("../../public/images/covers/cover-biblia.png", import.meta.url));
+  const form = new FormData();
+  form.append("file", new File([contents], "logo-de-ensayo.png", { type: "image/png" }));
+  const upload = await post("drafts/cambios/assets", form);
+  const identity = await change(finished.draft.version, "site.update", { appearance: { brand: { logoAssetId: upload.asset.id } } });
+  const { logo, logoAsset } = identity.draft.snapshot.site.appearance.brand;
+  assert.match(logo, /^\/images\/editorial\/site\/logo-.*\.png$/);
+  const preview = await request("drafts/cambios/preview-image/" + logoAsset.sha256);
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), contents);
+  assert.equal(deployed.snapshot.site.appearance?.brand?.logo, undefined);
 });
 
 test("el lector mantiene filas, casillas de respuesta y el orden del texto", () => {

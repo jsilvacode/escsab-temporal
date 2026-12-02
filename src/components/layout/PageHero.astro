@@ -9,10 +9,11 @@ type Props = {
   subtitle?: string;
   eyebrow?: string;
   image?: string;
+  imageAlt?: string;
   lesson?: Lesson;
 };
 
-const { variant = "page", quarter, title, subtitle, eyebrow, image } = Astro.props;
+const { variant = "page", quarter, title, subtitle, eyebrow, image, imageAlt } = Astro.props;
 
 const heroImage = image ?? quarter?.coverImage;
 const heroTitle = title ?? quarter?.title ?? "";
@@ -20,4 +21,5 @@ const heroSubtitle = subtitle ?? quarter?.subtitle ?? "";
 const heroEyebrow = eyebrow ?? (quarter ? `Temas del trimestre · ${quarter.dateRange}` : "");
 ---
 
-<ReaderHero title={heroTitle} image={heroImage} subtitle={heroSubtitle} eyebrow={heroEyebrow} variant={variant} />
+<ReaderHero title={heroTitle} image={heroImage} imageAlt={imageAlt}
+  imagePosition={variant === "home" ? quarter?.coverPosition : undefined} subtitle={heroSubtitle} eyebrow={heroEyebrow} variant={variant} />

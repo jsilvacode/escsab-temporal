@@ -1,12 +1,6 @@
----
 import type { NavSection } from "@data/navigation";
 
-interface Props {
-  section: NavSection;
-}
-
-const { section } = Astro.props;
-const paths: Record<NavSection, string> = {
+const paths:Record<NavSection, string> = {
   custom: "M9.7 6.3 12 4a5.7 5.7 0 0 1 8 8l-2.3 2.3-1.4-1.4 2.3-2.3a3.7 3.7 0 0 0-5.2-5.2l-2.3 2.3-1.4-1.4Zm4.6 11.4L12 20a5.7 5.7 0 0 1-8-8l2.3-2.3 1.4 1.4-2.3 2.3a3.7 3.7 0 0 0 5.2 5.2l2.3-2.3 1.4 1.4Zm-5.8-3.2 6-6 1.4 1.4-6 6-1.4-1.4Z",
   home: "M10.9 3.2a1.7 1.7 0 0 1 2.2 0l8.1 7a1.1 1.1 0 0 1-.7 1.9H19v6.4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-6.4H3.5a1.1 1.1 0 0 1-.7-1.9l8.1-7ZM10 20.5h4v-5.2a.8.8 0 0 0-.8-.8h-2.4a.8.8 0 0 0-.8.8v5.2Z",
   lessons: "M3 5.5a1 1 0 0 1 1-1c3 0 5.2.8 7.2 2.2v13.2a12.9 12.9 0 0 0-7.2-2 1 1 0 0 1-1-1V5.5Zm2.2 2.8v1.5c1.3.1 2.6.5 3.8 1.2V9.5a11 11 0 0 0-3.8-1.2Zm0 3.3v1.5c1.3.1 2.6.5 3.8 1.2v-1.5a11 11 0 0 0-3.8-1.2ZM20 4.5a1 1 0 0 1 1 1v11.4a1 1 0 0 1-1 1c-2.8 0-5 .7-7.2 2V6.7a12.4 12.4 0 0 1 7.2-2.2Zm-1.2 3.8a11 11 0 0 0-3.8 1.2V11c1.2-.7 2.5-1.1 3.8-1.2V8.3Zm0 3.3a11 11 0 0 0-3.8 1.2v1.5c1.2-.7 2.5-1.1 3.8-1.2v-1.5Z",
@@ -15,8 +9,9 @@ const paths: Record<NavSection, string> = {
   archive: "M7 3.2a1 1 0 0 1 2 0V5h6V3.2a1 1 0 1 1 2 0V5h1.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H7V3.2ZM5 8.5V10h14V8.5H5Zm2 4v2h4v-2H7Zm6 0v2h4v-2h-4Zm-6 3.6v2h4v-2H7Zm6 0v2h4v-2h-4Z",
   bible: "M7.1 3.2H18a1.7 1.7 0 0 1 1.7 1.7v11.6a1.6 1.6 0 0 1-1.6 1.6H7.4a1.2 1.2 0 0 0 0 2.4h10.9a.8.8 0 0 1 0 1.6H7.1a3.8 3.8 0 0 1-3.8-3.8V7a3.8 3.8 0 0 1 3.8-3.8Zm4.5 3.2v2.1H9.4v1.8h2.2v4.1h1.8v-4.1h2.2V8.5h-2.2V6.4h-1.8Z",
 };
----
 
-<svg class="nav-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
-  <path d={paths[section]} fill-rule="evenodd" />
-</svg>
+export function NavIcon({ section }: { section: NavSection }) {
+  return <svg className="nav-icon" viewBox="0 0 24 24" width="24" height="24" fill="currentColor" aria-hidden="true" focusable="false">
+    <path d={paths[section]} fillRule="evenodd" />
+  </svg>;
+}

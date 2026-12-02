@@ -696,8 +696,12 @@ function browserPublication(ctx) {
 export function settingsView(ctx) {
   const pending = ["submitting", "validating", "deploying"].includes(ctx.release?.state);
   const settings = ctx.connection ?? {};
+  const routes = [["Inicio", "/"], ["Biblioteca", "/recursos/"], ["Trimestres", "/trimestres/"], ["Creencias", "/creencias/"]];
+  const routesCard = card("Rutas públicas", el("ul", { class: "list" }, routes.map(([label, href]) =>
+    el("li", {}, actionLink(label, href, "quiet", { target: "_blank", rel: "noopener noreferrer" })))));
   if (ctx.capabilities.sandbox) {
-    return ctx.page("Ajustes técnicos", "", card("Copia local", el("p", {}, "Los envíos de prueba de este panel se aplican en este equipo.")));
+    return ctx.page("Ajustes técnicos", "", el("div", { class: "stack" },
+      card("Copia local", el("p", {}, "Los envíos de prueba de este panel se aplican en este equipo.")), routesCard));
   }
   const connection = bindForm(el("form", { class: "stack-compact", autocomplete: "off", "data-skip-dirty": "" },
     field("Acceso de GitHub", input("token", "", { type: "password", required: true, autocomplete: "off", spellcheck: "false" }),
@@ -723,7 +727,7 @@ export function settingsView(ctx) {
     card("Conexión a GitHub", el("div", { class: "stack" },
       el("p", {}, settings.verifiedAt ? "Escritura comprobada · " + formattedDate(settings.verifiedAt)
         : ctx.connected ? "Acceso guardado. Puedes comprobar un nuevo acceso desde aquí." : "Sin conectar"),
-      connection, disconnect))));
+      connection, disconnect)), routesCard));
 }
 
 function publicationHistory(ctx) {

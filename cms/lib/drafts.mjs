@@ -5,6 +5,7 @@ import { capabilities, requireAdmin, requireEditor } from "./auth.mjs";
 import { getAsset, getJob, sourceUrl } from "./jobs.mjs";
 import { record, requireCondition, requiredText } from "./http.mjs";
 import { checkBase, snapshotDigest } from "./releases.mjs";
+import { resolveSiteImages } from "./site-images.mjs";
 
 export function draftRow(store, id) {
   const row = store.get(`SELECT d.*, u.username AS owner FROM drafts d
@@ -83,6 +84,11 @@ function applyResource(store, row, snapshot, data) {
 
 function applyUploadedImages(store, row, snapshot, action, data) {
   const fields = { ...data };
+  if (action === "quarter.update") {
+    delete fields.coverImageAsset;
+    if (fields.coverImageAssetId) fields.coverImageAsset = getAsset(store, row.id, fields.coverImageAssetId);
+    delete fields.coverImageAssetId;
+  }
   if (action === "quarter.update" && data.introduction) {
     const introduction = { ...data.introduction };
     const assetId = introduction.imageAssetId;
@@ -91,13 +97,12 @@ function applyUploadedImages(store, row, snapshot, action, data) {
     if (assetId) introduction.imageAsset = getAsset(store, row.id, assetId);
     fields.introduction = introduction;
   }
-  if (action === "lesson.update") {
+  if (action === "lesson.update" || action === "day.update") {
     const assetId = fields.imageAssetId;
     delete fields.imageAssetId;
     delete fields.imageAsset;
     if (assetId) fields.imageAsset = getAsset(store, row.id, assetId);
   }
-  delete fields.coverImageAsset;
   return applyChange(snapshot, action, fields);
 }
 
@@ -123,10 +128,12 @@ export function acceptChange(store, user, id, body) {
       });
       else {
         const { contentSource: _source, ...manual } = data;
-        snapshot = applyChange(snapshot, action, manual);
+        snapshot = applyUploadedImages(store, row, snapshot, action, manual);
       }
     } else if (action === "resource.upsert") {
       snapshot = applyResource(store, row, snapshot, data);
+    } else if (action === "site.update") {
+      snapshot = applyChange(snapshot, action, resolveSiteImages(data, assetId => getAsset(store, row.id, assetId)));
     } else if (["quarter.update", "lesson.update"].includes(action)) {
       snapshot = applyUploadedImages(store, row, snapshot, action, data);
     } else {

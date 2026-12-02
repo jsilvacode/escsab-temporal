@@ -2,14 +2,15 @@
 import BaseLayout from "@components/layout/BaseLayout.astro";
 import PageHero from "@components/layout/PageHero.astro";
 import LessonCard from "@components/lesson/LessonCard.astro";
-import { QuarterIntroduction, introReaderImage } from "./QuarterIntroduction";
+import { QuarterIntroduction } from "./QuarterIntroduction";
+import { quarterCoverImage } from "@data/siteAppearance.mjs";
 import { isDraft } from "@lib/lessonAdapter";
 import { quarterUrl } from "@lib/quarterRoutes";
 import type { Quarter } from "@app-types/lesson";
 
 type Props = { quarter: Quarter; pageUrl?: string };
 const { quarter, pageUrl = quarterUrl(Astro.props.quarter.id) } = Astro.props;
-const quarterImage = introReaderImage(quarter);
+const quarterImage = quarterCoverImage(quarter);
 const pageDesc = quarter.description?.split("\n\n")[0]?.slice(0, 200) ?? undefined;
 ---
 
@@ -20,6 +21,7 @@ const pageDesc = quarter.description?.split("\n\n")[0]?.slice(0, 200) ?? undefin
       variant="home"
       quarter={quarter}
       image={quarterImage}
+      imageAlt={quarter.coverImageAlt}
       subtitle={quarter.keyVerse ? `${quarter.keyVerse.text} — ${quarter.keyVerse.reference.display}` : quarter.subtitle}
     />
 

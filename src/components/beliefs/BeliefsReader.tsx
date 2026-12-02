@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import { expandBeliefReferences } from "@lib/beliefReferenceAdapter";
 import type { BeliefReference } from "./types";
+import type { ReaderSettings } from "@data/siteConfig";
 import "./beliefs-reader.css";
 
 type Props = {
@@ -10,9 +11,10 @@ type Props = {
   title: string;
   onClose: () => void;
   returnFocus?: HTMLElement | null;
+  settings?: ReaderSettings;
 };
 
-export function BeliefsReader({ references, title, onClose, returnFocus }: Props) {
+export function BeliefsReader({ references, title, onClose, returnFocus, settings }: Props) {
   const passages = useMemo(() => expandBeliefReferences(references), [references]);
   const [index, setIndex] = useState(0);
   const focusTarget = useRef<HTMLElement | null>(returnFocus ?? (
@@ -49,6 +51,7 @@ export function BeliefsReader({ references, title, onClose, returnFocus }: Props
   return createPortal(
     <BibleStudyModal
       appearance="santa-biblia"
+      settings={settings}
       onClose={close}
       reference={passages[activeIndex]}
       referenceNavigation={passages.length > 1 ? {

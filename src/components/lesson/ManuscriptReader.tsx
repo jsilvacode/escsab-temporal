@@ -2,6 +2,7 @@ import type { ReadingImage } from "@app-types/lesson";
 import { useState } from "react";
 import { BibleStudyModal } from "@components/bible/BibleStudyModal";
 import type { BibleReference } from "@app-types/bible";
+import type { ReaderSettings } from "@data/siteConfig";
 import { findBibleReferenceMatches } from "@lib/bibleReferenceParser";
 import { groupReadingLines } from "@lib/readingMarkdown";
 import { InlineReading, ReadingTable } from "./ReadingMarkup";
@@ -9,6 +10,7 @@ import { InlineReading, ReadingTable } from "./ReadingMarkup";
 type Props = {
   text: string;
   images?: ReadingImage[];
+  readerSettings?: ReaderSettings;
 };
 
 function findReferences(text: string, onOpen: (ref: BibleReference) => void): React.ReactNode[] {
@@ -43,7 +45,7 @@ function findReferences(text: string, onOpen: (ref: BibleReference) => void): Re
   return parts;
 }
 
-export function ManuscriptReader({ text, images }: Props) {
+export function ManuscriptReader({ text, images, readerSettings }: Props) {
   const [activeReference, setActiveReference] = useState<BibleReference | null>(null);
   const render = (value: string) => <InlineReading text={value} images={images} referenceText={part => findReferences(part, setActiveReference)} />;
   return (
@@ -62,7 +64,7 @@ export function ManuscriptReader({ text, images }: Props) {
         if (group.text.startsWith("> ")) return <blockquote key={group.index}>{render(group.text.slice(2))}</blockquote>;
         return group.text.trim() && <p key={group.index}>{render(group.text)}</p>;
       })}
-      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} />
+      <BibleStudyModal reference={activeReference} onClose={() => setActiveReference(null)} settings={readerSettings} />
     </>
   );
 }

@@ -1,29 +1,22 @@
 ---
 import BaseLayout from "@components/layout/BaseLayout.astro";
-import PageHero from "@components/layout/PageHero.astro";
-import { LibraryMaterials } from "@components/resources/LibraryMaterials";
+import { LibraryPageBody } from "./LibraryPageBody";
+import { siteConfig } from "@data/siteConfig";
 import { ArticleModal } from "@components/resources/ArticleModal";
 import { getAllResources, isDraft } from "@lib/lessonAdapter";
-import { quarterUrl, resourcesUrl } from "@lib/quarterRoutes";
+import { resourcesUrl } from "@lib/quarterRoutes";
 import type { Quarter } from "@app-types/lesson";
 
 type Props = { quarter: Quarter; pageUrl?: string };
 const { quarter, pageUrl = resourcesUrl(Astro.props.quarter.id) } = Astro.props;
+const settings = siteConfig.appearance?.library;
+const title = (settings?.title || "Recursos") + " | " + quarter.title;
+const description = settings?.subtitle || "Guías de estudio y presentaciones de la Escuela Sabática Adventista.";
 ---
 
-<BaseLayout title={`Recursos | ${quarter.title}`} quarterId={quarter.id} activeSection="resources" description="Guías de estudio y presentaciones de la Escuela Sabática Adventista." image={quarter.coverImage ?? quarter.introduction?.image} url={pageUrl} noindex={isDraft(quarter.id)}>
+<BaseLayout title={title} quarterId={quarter.id} activeSection="resources" description={description} image={settings?.image || quarter.coverImage || quarter.introduction?.image} url={pageUrl} noindex={isDraft(quarter.id)}>
   <div class="content-wrap">
-    <nav class="breadcrumb" aria-label="Trimestre"><a href="/trimestres">Trimestres</a><span>›</span><a href={quarterUrl(quarter.id)}>{quarter.dateRange}</a></nav>
-    <PageHero
-      variant="page"
-      quarter={quarter}
-      title="Biblioteca de Recursos"
-      eyebrow="Material complementario"
-      subtitle="Accede a guías y presentaciones"
-      image={quarter.id === "2026-q4" ? quarter.coverImage ?? quarter.introduction?.image : "https://images.unsplash.com/photo-1521587760476-6c12a4b040da?auto=format&fit=crop&w=1600&q=80"}
-    />
-
-    <LibraryMaterials resources={getAllResources(quarter.id)} collections={quarter.libraryCollections} />
+    <LibraryPageBody quarter={quarter} site={siteConfig} resources={getAllResources(quarter.id)} />
   </div>
   <ArticleModal client:load />
 </BaseLayout>

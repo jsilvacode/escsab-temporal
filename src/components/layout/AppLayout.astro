@@ -1,8 +1,6 @@
 ---
-import Header from "./Header.astro";
-import Sidebar from "./Sidebar.astro";
-import MobileBottomNav from "./MobileBottomNav.astro";
-import Footer from "./Footer.astro";
+import { SiteHeader, SiteSidebar, SiteMobileNavigation, SiteFooter } from "./SiteChrome";
+import { siteConfig } from "@data/siteConfig";
 import type { NavSection } from "@data/navigation";
 
 type Props = {
@@ -14,13 +12,18 @@ const { activeSection = "home", quarterId } = Astro.props;
 ---
 
 <div class="app-shell">
-  <Header activeSection={activeSection} />
+  <SiteHeader site={siteConfig} />
   <div class="layout-frame">
-    <Sidebar activeSection={activeSection} quarterId={quarterId} />
+    <SiteSidebar site={siteConfig} activeSection={activeSection} quarterId={quarterId} />
     <main class="main-content">
       <slot />
-      <Footer />
+      <SiteFooter site={siteConfig} />
     </main>
   </div>
-  <MobileBottomNav activeSection={activeSection} quarterId={quarterId} />
+  <SiteMobileNavigation site={siteConfig} activeSection={activeSection} quarterId={quarterId} />
 </div>
+
+<script>
+  import { setupSiteMenu } from "./siteMenu";
+  setupSiteMenu(document);
+</script>

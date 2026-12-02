@@ -1,15 +1,20 @@
 ---
 import BaseLayout from "@components/layout/BaseLayout.astro";
 import BeliefsPage from "@components/beliefs/BeliefsPage";
+import { beliefPresentationDefaults as defaults } from "@data/beliefsPresentation";
+import { siteConfig } from "@data/siteConfig";
+
+const presentation = siteConfig.beliefs;
 ---
 
 <BaseLayout
-  title="28 creencias fundamentales | Escuela Sabática"
+  title={`${presentation?.title || defaults.title} | Escuela Sabática`}
   activeSection="beliefs"
-  description="Explora las 28 creencias fundamentales de los adventistas del séptimo día, con declaraciones oficiales, exposición ampliada y referencias bíblicas."
+  description={presentation?.description || defaults.seoDescription}
+  image={presentation?.categories?.find(category => category.id === "dios")?.image}
   url="/creencias"
 >
   <div class="content-wrap">
-    <BeliefsPage client:load />
+    <BeliefsPage presentation={presentation} client:load />
   </div>
 </BaseLayout>

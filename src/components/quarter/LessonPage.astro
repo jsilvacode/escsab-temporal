@@ -6,6 +6,7 @@ import { DailyReading } from "@components/lesson/DailyReading";
 import { AudioPlayer } from "@components/audio/AudioPlayer";
 import StudySidebar from "@components/layout/StudySidebar.astro";
 import { ArticleModal } from "@components/resources/ArticleModal";
+import { siteConfig } from "@data/siteConfig";
 import { getAdjacentDay, getAllResources, getFridayResource, isDraft } from "@lib/lessonAdapter";
 import { readingAudio } from "@lib/resourcePlacements";
 import { formatReadingDate, lessonEyebrow } from "@lib/readerLabels";
@@ -30,6 +31,7 @@ const pageUrl = lessonUrl(quarter.id, lesson.id, day.id);
       variant="lesson"
       title={lesson.title}
       image={lesson.image}
+      imageAlt={lesson.imageAlt}
       eyebrow={heroEyebrow}
       subtitle={lesson.summary}
     />
@@ -45,11 +47,12 @@ const pageUrl = lessonUrl(quarter.id, lesson.id, day.id);
         </nav>
 
         <h1 class="daily-title">{day.title}</h1>
-        {day.image && <img class="daily-image" src={day.image} alt={`Imagen de lectura: ${day.title}`} />}
+        {day.subtitle && <p class="daily-subtitle">{day.subtitle}</p>}
+        {day.image && <img class="daily-image" src={day.image} alt={day.imageAlt ?? `Imagen de lectura: ${day.title}`} />}
         <DayTabs lesson={lesson} quarterId={quarter.id} activeDayId={day.id} compact />
         <AudioPlayer client:load audio={readingAudio(getAllResources(quarter.id), lesson.number, day)} />
-        <DailyReading client:load lesson={lesson} quarterId={quarter.id} day={day} previousDay={previousDay} nextDay={nextDay} fridayResource={fridayResource} />
-        <ArticleModal client:load />
+        <DailyReading client:load lesson={lesson} quarterId={quarter.id} day={day} previousDay={previousDay} nextDay={nextDay} fridayResource={fridayResource} readerSettings={siteConfig.readers} />
+        <ArticleModal client:load settings={siteConfig.readers} />
       </div>
 
       <StudySidebar lesson={lesson} quarterId={quarter.id} activeDay={day} />

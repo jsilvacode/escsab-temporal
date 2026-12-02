@@ -1,23 +1,18 @@
 ---
 import BaseLayout from "@components/layout/BaseLayout.astro";
+import { QuarterArchive } from "@components/quarter/QuarterArchive";
 import { getQuarters, activeQuarterId, isDraft } from "@lib/lessonAdapter";
-import { quarterUrl } from "@lib/quarterRoutes";
+import { quarterCoverImage } from "@data/siteAppearance.mjs";
+import { siteConfig } from "@data/siteConfig";
+
+const settings = siteConfig.appearance?.archive;
+const entries = getQuarters().slice().reverse().map(quarter => ({
+  id: quarter.id, title: quarter.title, dateRange: quarter.dateRange, image: quarterCoverImage(quarter),
+  active: quarter.id === activeQuarterId, draft: isDraft(quarter.id),
+}));
 ---
-<BaseLayout title="Trimestres | Escuela Sabática" activeSection="archive" url="/trimestres">
+<BaseLayout title={(settings?.title || "Trimestres") + " | Escuela Sabática"} description={settings?.description} activeSection="archive" url="/trimestres">
   <div class="content-wrap">
-    <h1>Trimestres de Escuela Sabática</h1>
-    <p>Consulta las lecciones y los recursos de cada trimestre.</p>
-    <div class="lessons-grid">
-      {getQuarters().slice().reverse().map(quarter => (
-        <a class="lesson-card" href={quarterUrl(quarter.id)} style={(quarter.coverImage ?? quarter.introduction?.image) ? `background-image: url(${quarter.coverImage ?? quarter.introduction?.image})` : undefined}>
-          <div class="lesson-card-overlay"></div>
-          <div class="lesson-card-body">
-            {quarter.id === activeQuarterId ? <span>Trimestre actual</span> : isDraft(quarter.id)
-              ? <span>En preparación · solo pruebas</span> : <span>Histórico</span>}
-            <h2>{quarter.title}</h2><p>{quarter.dateRange}</p><span class="card-link">Consultar trimestre →</span>
-          </div>
-        </a>
-      ))}
-    </div>
+    <QuarterArchive entries={entries} site={siteConfig} />
   </div>
 </BaseLayout>
