@@ -27,21 +27,33 @@ export function el(tag, attributes, ...children) {
   return node;
 }
 
-const iconPaths = {
-  book: "M12 6.5v14M3.5 4.5H7c2 0 3.7.7 5 2 1.3-1.3 3-2 5-2h3.5v14H17c-2 0-3.7.7-5 2-1.3-1.3-3-2-5-2H3.5z",
-  home: "m3 11 9-8 9 8M5 10v10h14V10m-9 10v-6h4v6",
-  calendar: "M5 5h14a2 2 0 0 1 2 2v12H3V7a2 2 0 0 1 2-2zm2-2v4m10-4v4M3 10h18m-13 4h2m4 0h2",
-  import: "M3 14v6h18v-6M12 16V4m-4 4 4-4 4 4",
-  folder: "M3 7h7l2 2h9v11H3zM3 7V4h7l2 3",
-  site: "M3 5h18v14H3zM3 9h18M8 9v10",
-  sources: "M17 7h-6a5 5 0 0 0-5 5v1m1 4h6a5 5 0 0 0 5-5v-1M14 4l3 3-3 3M10 14l-3 3 3 3",
-  check: "M6 3h11l3 3v15H5V3zm3 10 2 2 4-4",
-  users: "M16 21v-3a3 3 0 0 0-3-3H6a3 3 0 0 0-3 3v3m18 0v-3a3 3 0 0 0-2-2.8M10 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zm7 .5a4 4 0 0 1 0 7",
-  plus: "M12 5v14M5 12h14",
-  arrow: "M5 12h14m-5-5 5 5-5 5",
-  logout: "M10 4H4v16h6m1-8h10m-4-4 4 4-4 4",
-  menu: "M4 6h16M4 12h16M4 18h16",
-  eye: "M3 12s3-5 9-5 9 5 9 5-3 5-9 5-9-5-9-5zm12 0a3 3 0 1 0-6 0 3 3 0 0 0 6 0",
+const iconSpecs = {
+  tray: [["path", { d: "M4 13h4l2 3h4l2-3h4" }], ["path", { d: "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z" }]],
+  home: [["path", { d: "M4 13h4l2 3h4l2-3h4" }], ["path", { d: "M5.5 5h13A1.5 1.5 0 0 1 20 6.5v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-11A1.5 1.5 0 0 1 5.5 5z" }]],
+  book: [["path", { d: "M2 5.5A2.5 2.5 0 0 1 4.5 3H10a2 2 0 0 1 2 2v15.5a1.5 1.5 0 0 0-1.5-1.5H3.5A1.5 1.5 0 0 1 2 17.5z" }], ["path", { d: "M22 5.5A2.5 2.5 0 0 0 19.5 3H14a2 2 0 0 0-2 2v15.5a1.5 1.5 0 0 1 1.5-1.5h7a1.5 1.5 0 0 0 1.5-1.5z" }]],
+  calendar: [["rect", { x: 3, y: 4.5, width: 18, height: 16.5, rx: 2.5 }], ["path", { d: "M8 3v3M16 3v3M3 9.5h18M8 14h2M14 14h2M8 17.5h2" }]],
+  layers: [["path", { d: "m12 3 9 4.5-9 4.5-9-4.5L12 3z" }], ["path", { d: "m3 12 9 4.5 9-4.5" }], ["path", { d: "m3 16.5 9 4.5 9-4.5" }]],
+  folder: [["path", { d: "m12 3 9 4.5-9 4.5-9-4.5L12 3z" }], ["path", { d: "m3 12 9 4.5 9-4.5" }], ["path", { d: "m3 16.5 9 4.5 9-4.5" }]],
+  cloudCheck: [["path", { d: "M6.5 18.5H5a4 4 0 0 1-.6-7.95A6 6 0 0 1 16.2 8a4.5 4.5 0 0 1 1.3 8.8" }], ["path", { d: "m9.5 15.5 2.2 2.2 4.3-4.4" }]],
+  check: [["path", { d: "M6.5 18.5H5a4 4 0 0 1-.6-7.95A6 6 0 0 1 16.2 8a4.5 4.5 0 0 1 1.3 8.8" }], ["path", { d: "m9.5 15.5 2.2 2.2 4.3-4.4" }]],
+  layout: [["rect", { x: 3, y: 3.5, width: 18, height: 17, rx: 2.5 }], ["path", { d: "M3 9h18M9.5 9v11.5" }]],
+  palette: [["path", { d: "M12 3a9 9 0 0 0 0 18h1.3a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3h1.3A4.5 4.5 0 0 0 21 9.8C21 5.9 16.9 3 12 3z" }], ["circle", { cx: 7.5, cy: 10.5, r: 1 }], ["circle", { cx: 10.5, cy: 7.5, r: 1 }], ["circle", { cx: 14.5, cy: 7.5, r: 1 }]],
+  site: [["path", { d: "M12 3a9 9 0 0 0 0 18h1.3a2.2 2.2 0 0 0 1.6-3.7 1.8 1.8 0 0 1 1.3-3h1.3A4.5 4.5 0 0 0 21 9.8C21 5.9 16.9 3 12 3z" }], ["circle", { cx: 7.5, cy: 10.5, r: 1 }], ["circle", { cx: 10.5, cy: 7.5, r: 1 }], ["circle", { cx: 14.5, cy: 7.5, r: 1 }]],
+  scroll: [["path", { d: "M6.5 4h11A1.5 1.5 0 0 1 19 5.5V19a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5.5A1.5 1.5 0 0 1 6.5 4z" }], ["path", { d: "M9 8.5h6M9 12h6M9 15.5h4" }]],
+  sources: [["path", { d: "M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4" }], ["path", { d: "M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" }]],
+  import: [["path", { d: "M14 3H6.5A2 2 0 0 0 4.5 5v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V8.5z" }], ["path", { d: "M14 3v5.5h5.5M12 11.5v6m-2.5-2.5L12 17.5l2.5-2.5" }]],
+  sliders: [["path", { d: "M4 6h9m4 0h3M15 4v4M4 12h3m4 0h9M9 10v4M4 18h11m4 0h1M17 16v4" }]],
+  users: [["path", { d: "M16 20v-2.5a3.5 3.5 0 0 0-3.5-3.5h-5A3.5 3.5 0 0 0 4 17.5V20" }], ["circle", { cx: 10, cy: 7.5, r: 3.5 }], ["path", { d: "M20 20v-2.5a3.5 3.5 0 0 0-2.5-3.35M15.5 4.2a3.5 3.5 0 0 1 0 6.6" }]],
+  plus: [["path", { d: "M12 5v14M5 12h14" }]],
+  arrow: [["path", { d: "M5 12h14m-5-5 5 5-5 5" }]],
+  logout: [["path", { d: "M10 4H5.5A1.5 1.5 0 0 0 4 5.5v13A1.5 1.5 0 0 0 5.5 20H10M15 8l4 4-4 4M19 12H9" }]],
+  menu: [["path", { d: "M4 6.5h16M4 12h16M4 17.5h16" }]],
+  close: [["path", { d: "M6 6l12 12M18 6L6 18" }]],
+  eye: [["path", { d: "M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z" }], ["circle", { cx: 12, cy: 12, r: 2.8 }]],
+  eyeOff: [["path", { d: "M3 3l18 18M10.6 10.6a2.8 2.8 0 0 0 3.9 3.9" }], ["path", { d: "M9.4 5.4A10.2 10.2 0 0 1 12 5c6 0 9.5 7 9.5 7a16.8 16.8 0 0 1-3.2 4.2M6.1 6.2C3.9 7.8 2.5 12 2.5 12a16.8 16.8 0 0 0 9.5 6c1.5 0 2.9-.4 4.1-1" }]],
+  lock: [["rect", { x: 4.5, y: 10.5, width: 15, height: 10, rx: 2 }], ["path", { d: "M8 10.5V7.5a4 4 0 0 1 8 0v3" }]],
+  checkCircle: [["circle", { cx: 12, cy: 12, r: 9 }], ["path", { d: "m8.5 12.2 2.3 2.3 4.8-4.8" }]],
+  external: [["path", { d: "M14 4h6v6M20 4l-8.5 8.5" }], ["path", { d: "M18 13.5V19a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.5 19V7.5A1.5 1.5 0 0 1 5 6h5.5" }]],
 };
 
 export function icon(name, size = 18) {
@@ -49,13 +61,15 @@ export function icon(name, size = 18) {
   const svg = document.createElementNS(ns, "svg");
   const properties = {
     viewBox: "0 0 24 24", width: size, height: size, fill: "none",
-    stroke: "currentColor", "stroke-width": "1.65", "stroke-linecap": "round",
+    stroke: "currentColor", "stroke-width": "1.75", "stroke-linecap": "round",
     "stroke-linejoin": "round", "aria-hidden": "true", focusable: "false",
   };
   for (const [key, value] of Object.entries(properties)) svg.setAttribute(key, value);
-  const path = document.createElementNS(ns, "path");
-  path.setAttribute("d", iconPaths[name] ?? iconPaths.arrow);
-  svg.append(path);
+  for (const [tag, attrs] of iconSpecs[name] ?? iconSpecs.arrow) {
+    const shape = document.createElementNS(ns, tag);
+    for (const [key, value] of Object.entries(attrs)) shape.setAttribute(key, String(value));
+    svg.append(shape);
+  }
   return svg;
 }
 
@@ -66,7 +80,9 @@ export function button(label, options = {}) {
 }
 
 export function actionLink(label, href, appearance = "secondary", attrs = {}) {
-  return el("a", { class: "button " + appearance, href, ...attrs }, label);
+  const { lead, trail, ...rest } = attrs;
+  return el("a", { class: "button " + appearance, href, ...rest },
+    lead ? icon(lead, 16) : null, label, trail ? icon(trail, 15) : null);
 }
 
 let fieldId = 0;
@@ -78,6 +94,30 @@ export function field(label, control, options = {}) {
   if (help && !control.hasAttribute("aria-describedby")) control.setAttribute("aria-describedby", id + "-help");
   return el("label", { class: "field" + (wide ? " wide" : "") },
     el("span", { id }, label), control, help ? el("small", { id: id + "-help" }, help) : null);
+}
+
+export function passwordField(label, control, options = {}) {
+  const { help, wide } = options;
+  const id = "cms-field-" + ++fieldId;
+  const inputId = id + "-input";
+  control.id = inputId;
+  if (help && !control.hasAttribute("aria-describedby")) control.setAttribute("aria-describedby", id + "-help");
+  const toggle = el("button", {
+    type: "button", class: "password-toggle",
+    "aria-label": "Mostrar contraseña", "aria-pressed": "false",
+  }, icon("eye", 18));
+  toggle.addEventListener("click", () => {
+    const reveal = control.type === "password";
+    control.type = reveal ? "text" : "password";
+    toggle.setAttribute("aria-pressed", String(reveal));
+    toggle.setAttribute("aria-label", reveal ? "Ocultar contraseña" : "Mostrar contraseña");
+    toggle.replaceChildren(icon(reveal ? "eyeOff" : "eye", 18));
+    control.focus();
+  });
+  return el("div", { class: "field" + (wide ? " wide" : "") },
+    el("label", { id, for: inputId }, label),
+    el("div", { class: "password-wrap" }, control, toggle),
+    help ? el("small", { id: id + "-help" }, help) : null);
 }
 
 export function input(name, value = "", attributes = {}) {

@@ -965,17 +965,26 @@ function browserSources(ctx) {
   const day = lesson?.days.find(item => item.id === target.day.value);
   const type = ctx.selection.sourceType ?? "lesson";
   watchCatalog(ctx, target, () => ({ sourceReadingId: undefined, readingDate: undefined, reviewSourceId: undefined, proposedReading: undefined }));
+  const switchSource = async (key, focusSelector) => {
+    if (key === type) return;
+    if (document.querySelector("form[data-cms-dirty='true']") &&
+      !await confirmDialog("Cambiar tipo de fuente", "Hay datos sin guardar en el formulario abierto.", "Continuar")) return;
+    Object.assign(ctx.selection, target.selection(), { sourceType: key, sourceReadingId: undefined, readingDate: undefined, reviewSourceId: undefined, proposedReading: undefined });
+    ctx.render();
+    document.querySelector(focusSelector)?.focus();
+  };
   const tabs = el("nav", { class: "row source-tabs", "aria-label": "Tipos de fuente" }, sourceSections.map(([key, label]) =>
     button(label, { appearance: key === type ? "small" : "small secondary", "aria-pressed": String(key === type),
-      onClick: async () => {
-        if (key === type) return;
-        if (document.querySelector("form[data-cms-dirty='true']") &&
-          !await confirmDialog("Cambiar tipo de fuente", "Hay datos sin guardar en el formulario abierto.", "Continuar")) return;
-        Object.assign(ctx.selection, target.selection(), { sourceType: key, sourceReadingId: undefined, readingDate: undefined, reviewSourceId: undefined, proposedReading: undefined });
-        ctx.render();
-        document.querySelector('.source-tabs [aria-pressed="true"]')?.focus();
-      },
+      onClick: () => switchSource(key, '.source-tabs [aria-pressed="true"]'),
     })));
+  const picker = select("sourceTypePicker", sourceSections, type, { "aria-label": "Tipo de fuente" });
+  picker.addEventListener("change", async () => {
+    const chosen = picker.value;
+    picker.value = type;
+    await switchSource(chosen, ".source-tabs-select select");
+  });
+  const switcher = el("div", { class: "source-tabs-wrap" }, tabs,
+    el("div", { class: "source-tabs-select" }, field("Tipo de fuente", picker)));
   let content = empty("Selecciona un trimestre o crea uno desde Años y trimestres.");
   if (quarter && lesson && day) {
     if (type === "lesson" || type === "reading") {
@@ -987,7 +996,7 @@ function browserSources(ctx) {
     else if (type === "extra") content = readings(ctx, quarter, day.date);
     else content = card("Biblioteca y adjuntos", actionLink("Gestionar recursos", "#recursos"));
   }
-  return ctx.page("Fuentes", "", el("div", { class: "stack" }, card("Elegir destino", target.node), tabs, content));
+  return ctx.page("Fuentes", "", el("div", { class: "stack" }, card("Elegir destino", target.node), switcher, content));
 }
 
 function chooseAttachmentTarget(ctx, quarter, target, url) {

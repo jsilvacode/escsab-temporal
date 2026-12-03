@@ -71,6 +71,16 @@ function requireOwnDraft(user, row) {
 async function serveUi(request, response, path) {
   requireCondition(["GET", "HEAD"].includes(request.method), 405, "Método no permitido.");
   if (path === "/admin") return redirect(response, "/admin/");
+  const fontMatch = path.match(/^\/fonts\/cms\/([a-z0-9-]+\.woff2)$/);
+  if (fontMatch) {
+    const content = await readFile(join(projectRoot, "public", "fonts", "cms", fontMatch[1])).catch(error => {
+      if (error.code === "ENOENT") throw new HttpError(404, "Archivo desconocido.");
+      throw error;
+    });
+    response.writeHead(200, { "Content-Type": "font/woff2", "Content-Length": content.length });
+    response.end(request.method === "HEAD" ? undefined : content);
+    return;
+  }
   let asset = "index.html";
   if (path !== "/admin/") {
     const match = path.match(/^\/admin\/assets\/([a-z0-9-]+\.(?:mjs|css|svg))$/);

@@ -1,4 +1,4 @@
-import { actionLink, bindForm, button, card, confirmDialog, el, empty, feedback, field, formattedDate, icon, input, roleLabel, saveEditorialForms, select, setSectionFocus, status, trackSubmission, waitForSubmissions } from "./dom.mjs";
+import { actionLink, bindForm, button, card, confirmDialog, el, empty, feedback, field, formattedDate, icon, input, passwordField, roleLabel, saveEditorialForms, select, setSectionFocus, status, trackSubmission, waitForSubmissions } from "./dom.mjs";
 import { calendarView, lessonView, resourcesView } from "./views-content.mjs";
 import { siteView, structureView } from "./views-site.mjs";
 import { beliefsView } from "./views-beliefs.mjs";
@@ -20,25 +20,28 @@ const sandboxPage = document.documentElement.hasAttribute("data-cms-sandbox");
 const stagingPage = document.documentElement.hasAttribute("data-cms-staging");
 const testSite = sandboxPage || stagingPage;
 
+const cmsVersion = "CMS v2.2";
+const envLabel = () => sandboxPage ? "Copia local de pruebas" : stagingPage ? "Entorno de pruebas" : transport ? "Borrador local" : "Entorno local";
+
 const pages = {
-  inicio: { title: "Mi trabajo", icon: "home", view: dashboardView },
-  calendario: { title: "Años y trimestres", icon: "calendar", view: calendarView, needsDraft: true },
-  lecciones: { title: "Mi trimestre", icon: "book", view: lessonView, needsDraft: true },
-  importar: { title: "Importar", icon: "import", view: importView, needsDraft: true },
-  recursos: { title: "Biblioteca y recursos", icon: "folder", view: resourcesView, needsDraft: true },
-  estructura: { title: "Estructura", icon: "menu", view: structureView, needsDraft: true },
-  sitio: { title: "Apariencia", icon: "site", view: siteView, needsDraft: true },
-  creencias: { title: "Creencias", icon: "book", view: beliefsView, needsDraft: true },
-  fuentes: { title: "Fuentes", icon: "sources", view: sourcesView },
-  publicacion: { title: "Publicaciones", icon: "check", view: publicationView, needsDraft: true },
-  ajustes: { title: "Ajustes técnicos", icon: "site", view: settingsView, needsDraft: true, capability: "browser" },
-  equipo: { title: "Usuarios y permisos", icon: "users", view: usersView, capability: "manage" },
+  inicio: { title: "Mi trabajo", group: "Editorial", icon: "tray", view: dashboardView },
+  calendario: { title: "Años y trimestres", group: "Editorial", icon: "calendar", view: calendarView, needsDraft: true },
+  lecciones: { title: "Mi trimestre", group: "Editorial", icon: "book", view: lessonView, needsDraft: true },
+  importar: { title: "Importar", group: "Configuración", icon: "import", view: importView, needsDraft: true },
+  recursos: { title: "Biblioteca y recursos", group: "Editorial", icon: "layers", view: resourcesView, needsDraft: true },
+  estructura: { title: "Estructura", group: "Configuración", icon: "layout", view: structureView, needsDraft: true },
+  sitio: { title: "Apariencia", group: "Configuración", icon: "palette", view: siteView, needsDraft: true },
+  creencias: { title: "Creencias", group: "Configuración", icon: "scroll", view: beliefsView, needsDraft: true },
+  fuentes: { title: "Fuentes", group: "Configuración", icon: "sources", view: sourcesView },
+  publicacion: { title: "Publicaciones", group: "Editorial", icon: "cloudCheck", view: publicationView, needsDraft: true },
+  ajustes: { title: "Ajustes técnicos", group: "Configuración", icon: "sliders", view: settingsView, needsDraft: true, capability: "browser" },
+  equipo: { title: "Usuarios y permisos", group: "Configuración", icon: "users", view: usersView, capability: "manage" },
 };
 
 function brand() {
   return el("div", { class: "brand" },
-    el("span", { class: "brand-mark" }, icon("book", 24)),
-    el("span", { class: "brand-copy" }, el("strong", {}, "Escuela Sabática CL"), el("span", {}, "Panel editorial")));
+    el("span", { class: "brand-mark" }, icon("book", 19)),
+    el("span", { class: "brand-copy" }, el("strong", {}, "Escuela Sabática CL"), el("span", {}, "Administrador del sitio")));
 }
 
 async function request(path, { method = "GET", data } = {}) {
@@ -91,13 +94,23 @@ function navigate(name, options = {}) {
 
 function renderLogin(message) {
   document.title = "Iniciar sesión | Escuela Sabática CL";
+  const userField = transport
+    ? el("div", { class: "field" },
+        el("span", { class: "field-label" }, "Usuario"),
+        el("div", { class: "auth-account-chip" },
+          el("span", { class: "avatar", "aria-hidden": "true" }, "RM"),
+          el("strong", {}, "rmedina")),
+        input("username", "rmedina", { type: "hidden" }))
+    : field("Usuario", input("username", "", {
+        autocomplete: "username", required: true, autofocus: true,
+      }));
+  const pwInput = input("password", "", {
+    type: "password", autocomplete: firstLogin ? "new-password" : "current-password",
+    required: true, autofocus: Boolean(transport),
+  });
   const form = bindForm(el("form", { class: "stack" },
-    field("Usuario", input("username", transport ? "rmedina" : "", {
-      autocomplete: "username", required: true, readonly: Boolean(transport), autofocus: !transport,
-    })),
-    field(firstLogin ? "Contraseña para este navegador" : "Contraseña", input("password", "", {
-      type: "password", autocomplete: firstLogin ? "new-password" : "current-password", required: true, autofocus: Boolean(transport),
-    })),
+    userField,
+    passwordField(firstLogin ? "Nueva contraseña local" : "Contraseña", pwInput),
     button("Entrar al panel", { type: "submit", appearance: "full", lead: "arrow" })),
   async formData => {
     const session = await request("login", { method: "POST", data: Object.fromEntries(formData) });
@@ -107,17 +120,22 @@ function renderLogin(message) {
     firstLogin = false;
     await initializeDashboard();
   });
+  const versionMeta = cmsVersion + " · " + envLabel();
   app.replaceChildren(el("div", { class: "auth-page" },
-    el("aside", { class: "auth-side" }, brand(),
-      el("div", { class: "auth-copy" }, el("h2", {}, "Estudio y edición"), el("p", {}, "Lecciones, recursos y publicaciones de Escuela Sabática CL.")),
-      el("p", { class: "auth-foot" }, sandboxPage ? "Copia local de pruebas" : stagingPage ? "Sitio de prueba" : transport ? "Borradores en este navegador" : "Entorno local")),
+    el("aside", { class: "auth-side" },
+      el("div", { class: "auth-emblem" }, el("span", { class: "brand-mark brand-mark-lg" }, icon("book", 23))),
+      el("div", { class: "auth-copy" },
+        el("h2", {}, "Escuela Sabática CL"),
+        el("p", { class: "auth-subtitle" }, "Administrador del sitio")),
+      el("p", { class: "auth-foot" }, versionMeta)),
     el("main", { class: "auth-main" },
+      el("div", { class: "auth-mobile-brand" }, brand()),
       el("section", { class: "auth-card" },
         el("h1", {}, "Iniciar sesión"),
-        firstLogin ? el("p", { class: "muted" }, testSite ? "Elige una contraseña de prueba para tus borradores en este navegador."
-          : "Primera vez aquí. Escribe la clave que usarás para abrir tus borradores.") : null,
+        firstLogin ? el("p", { class: "muted small auth-hint" }, "Define la contraseña para este navegador.") : null,
         message ? feedback(message, "warn") : null,
-        form))));
+        form),
+      el("p", { class: "auth-mobile-foot" }, versionMeta))));
 }
 
 function renderError(error) {
@@ -393,50 +411,92 @@ function schedulePublicationCheck() {
   }, sandboxPage ? 1200 : current?.state === "submitting" ? 300 : 10_000);
 }
 
-function sidebar(route, ctx) {
-  const drawer = el("aside", { class: "sidebar" });
+function buildShell(route, ctx, mainContent) {
+  const drawer = el("aside", { id: "section-drawer", class: "sidebar" });
+  const backdrop = el("div", { class: "drawer-backdrop", hidden: true });
+  const pendingCount = (ctx.pieces ?? []).length;
+
+  let toggle;
+  const setOpen = open => {
+    drawer.classList.toggle("is-open", open);
+    backdrop.hidden = !open;
+    toggle?.setAttribute("aria-expanded", String(open));
+    document.body.classList.toggle("drawer-open", open);
+  };
+
+  toggle = button("Menú", {
+    appearance: "secondary small nav-toggle", lead: "menu",
+    "aria-expanded": "false", "aria-controls": "section-drawer",
+    onClick: () => setOpen(!drawer.classList.contains("is-open")),
+  });
+  const closeDrawer = el("button", {
+    type: "button", class: "button quiet small drawer-close",
+    "aria-label": "Cerrar menú", onclick: () => { setOpen(false); toggle.focus(); },
+  }, icon("close", 18));
+  backdrop.addEventListener("click", () => setOpen(false));
+  drawer.addEventListener("keydown", event => {
+    if (event.key === "Escape" && drawer.classList.contains("is-open")) {
+      setOpen(false);
+      toggle.focus();
+    }
+  });
+
   const nav = el("nav", { id: "section-nav", "aria-label": "Secciones del CMS" });
-  const toggle = button("Menú", { appearance: "secondary mobile-menu", lead: "menu", "aria-expanded": "false", "aria-controls": "section-nav", onClick: () => {
-    const open = drawer.classList.toggle("is-open");
-    toggle.setAttribute("aria-expanded", String(open));
-  } });
-  drawer.append(el("div", { class: "sidebar-top" }, brand(), toggle));
   const groups = [
-    ["Panel", ["inicio", "lecciones", "calendario", "recursos", "publicacion"]],
-    ["Administración", ["estructura", "sitio", "creencias", "fuentes", "importar", "ajustes", "equipo"]],
+    ["Editorial", ["inicio", "lecciones", "calendario", "recursos", "publicacion"]],
+    ["Configuración", ["estructura", "sitio", "creencias", "fuentes", "importar", "ajustes", "equipo"]],
   ];
   for (const [label, names] of groups) {
     const links = names.filter(name => !pages[name].capability || ctx.capabilities[pages[name].capability]);
     nav.append(el("div", { class: "nav-group" }, el("div", { class: "nav-label" }, label),
       links.map(name => el("a", {
         href: "#" + name, class: "nav-link", "aria-current": name === route ? "page" : null,
-        onclick: () => {
-          drawer.classList.remove("is-open");
-          toggle.setAttribute("aria-expanded", "false");
-        },
-      }, icon(pages[name].icon), pages[name].title))));
+        onclick: () => setOpen(false),
+      },
+        el("span", { class: "nav-link-main" }, icon(pages[name].icon, 18), el("span", { class: "nav-link-text" }, pages[name].title)),
+        name === "publicacion" && pendingCount > 0 ? el("span", { class: "nav-badge", "aria-label": pendingCount + " pendientes" }, pendingCount) : null))));
   }
-  drawer.append(nav, el("div", { class: "sidebar-footer" }, el("span", {}, sandboxPage ? "Copia local de pruebas" : stagingPage ? "Sitio de prueba" : transport ? "Borrador en este navegador" : "Entorno local")));
-  return drawer;
-}
+  drawer.append(
+    el("div", { class: "sidebar-drawer-head" }, brand(), closeDrawer),
+    nav,
+    el("div", { class: "sidebar-footer" },
+      el("span", { class: "sidebar-state" }, envLabel()),
+      el("small", {}, "v2.2")),
+  );
 
-function topbar(route, ctx) {
   const initials = ctx.user.username.slice(0, 2).toUpperCase();
-  const logout = button("Salir", { appearance: "quiet small", lead: "logout", onClick: safeAction(async () => {
+  const logout = button("Salir", { appearance: "quiet small topbar-logout", lead: "logout", onClick: safeAction(async () => {
     if (!await saveEditorialForms()) return;
     await request("logout", { method: "POST", data: {} });
     clearSession();
     renderLogin();
   }) });
-  return el("header", { class: "topbar" }, el("span", { class: "crumb" }, "Administración / " + pages[route].title),
-    el("div", { class: "topbar-tools" },
-      transport && ctx.draft ? button(publicationInProgress() ? "Ver actualización" : "Revisar publicación", {
-        appearance: "small", "data-cms-publish": "", disabled: sending,
-        onClick: () => navigate("publicacion"),
-      }) : null,
-      el("div", { class: "topbar-user" }, el("span", { class: "avatar", "aria-hidden": "true" }, initials),
-        el("span", {}, el("strong", {}, ctx.user.username), el("small", {}, roleLabel(ctx.user.role)))),
-      logout));
+  const selected = pages[route];
+  const publishLabel = publicationInProgress() ? "Ver actualización" : "Revisar publicación";
+  const publishButton = transport && ctx.draft ? button(publishLabel, {
+    appearance: "small topbar-publish", lead: "cloudCheck", "data-cms-publish": "", disabled: sending,
+    onClick: () => navigate("publicacion"),
+  }) : null;
+  if (publishButton && pendingCount > 0 && !publicationInProgress()) {
+    publishButton.append(el("span", { class: "button-badge" }, pendingCount));
+  }
+
+  const header = el("header", { class: "topbar" },
+    el("div", { class: "topbar-brand" }, toggle, brand()),
+    el("div", { class: "topbar-bar" },
+      el("div", { class: "topbar-context" },
+        el("span", { class: "crumb" }, el("span", { class: "crumb-group" }, (selected.group ?? "Panel") + " / "), el("strong", {}, selected.title)),
+        testSite ? el("span", { class: "env-pill" }, sandboxPage ? "Copia local de pruebas" : "Entorno de pruebas") : null),
+      el("div", { class: "topbar-tools" },
+        actionLink("Ver sitio", "/", "secondary small topbar-site-link", { target: "_blank", rel: "noopener", trail: "external" }),
+        publishButton,
+        el("div", { class: "topbar-user" }, el("span", { class: "avatar", "aria-hidden": "true" }, initials),
+          el("span", { class: "topbar-user-copy" }, el("strong", {}, ctx.user.username), el("small", {}, roleLabel(ctx.user.role)))),
+        logout)));
+
+  return el("div", { class: "shell" }, header,
+    el("div", { class: "shell-body" }, backdrop, drawer,
+      el("div", { class: "content" }, mainContent)));
 }
 
 function draftSelector(ctx) {
@@ -483,7 +543,7 @@ function dashboardView(ctx) {
           quick("calendario", "Consulta o prepara otro trimestre"),
           quick("fuentes", "Configura el origen de cada material"),
           quick("sitio", "Edita la marca, la biblioteca y la presentación del sitio"))),
-      actionLink(testSite ? "Ver sitio de prueba" : "Ver sitio", "/", "secondary", { target: "_blank", rel: "noopener" }));
+      actionLink(testSite ? "Ver sitio de prueba" : "Ver sitio", "/", "secondary", { target: "_blank", rel: "noopener", trail: "external" }));
   }
   const drafts = ctx.drafts;
   const numberWaiting = drafts.filter(item => item.status === "submitted").length;
@@ -543,11 +603,10 @@ function render({ focus = false } = {}) {
     ? ctx.page(selected.title, "", card("Elige un borrador",
       empty(ctx.capabilities.edit ? "Selecciona un borrador o crea uno para empezar." : "Solicita acceso a un borrador al equipo editorial.")))
     : selected.view(ctx);
-  app.replaceChildren(skipLink, el("div", { class: "shell" }, sidebar(route, ctx),
-    el("div", { class: "content" }, topbar(route, ctx),
-      el("main", { id: "main-content", class: "main", tabindex: "-1" },
-        testSite ? el("p", { class: "sandbox-notice" }, sandboxPage ? "Copia local de pruebas" : "Sitio de pruebas") : null,
-        draftSelector(ctx), flash, page))));
+  document.body.classList.remove("drawer-open");
+  const mainContent = el("main", { id: "main-content", class: "main", tabindex: "-1" },
+    draftSelector(ctx), flash, page);
+  app.replaceChildren(skipLink, buildShell(route, ctx, mainContent));
   if (focus) {
     window.scrollTo(0, 0);
     setSectionFocus(app);

@@ -50,18 +50,27 @@ export function siteView(ctx) {
 
 function settingsPage(ctx, title, key, tabs) {
   const active = tabs.find(([id]) => id === ctx.selection[key]) ?? tabs[0];
+  const switchTab = async (id, focusSelector) => {
+    if (id === active[0]) return;
+    if (document.querySelector('form[data-cms-dirty="true"]') &&
+        !await confirmDialog("Cambiar de sección", "Hay cambios sin guardar en este formulario.", "Cambiar")) return;
+    if (!await ctx.saveEditing()) return;
+    ctx.selection[key] = id;
+    ctx.render();
+    document.querySelector(focusSelector)?.focus();
+  };
   const menu = el("nav", { class: "row settings-tabs", "aria-label": "Secciones de " + title },
     tabs.map(([id, label]) => button(label, { appearance: id === active[0] ? "small" : "secondary small",
-      "aria-pressed": String(id === active[0]), onClick: async () => {
-        if (id === active[0]) return;
-        if (document.querySelector('form[data-cms-dirty="true"]') &&
-            !await confirmDialog("Cambiar de sección", "Hay cambios sin guardar en este formulario.", "Cambiar")) return;
-        if (!await ctx.saveEditing()) return;
-        ctx.selection[key] = id;
-        ctx.render();
-        document.querySelector('.settings-tabs [aria-pressed="true"]')?.focus();
-      } })));
-  return ctx.page(title, "", el("div", { class: "stack" }, sitePermissions(ctx), menu, active[2]()));
+      "aria-pressed": String(id === active[0]), onClick: () => switchTab(id, '.settings-tabs [aria-pressed="true"]') })));
+  const picker = select("settingsSection", tabs.map(([id, label]) => [id, label]), active[0], { "aria-label": "Sección de " + title });
+  picker.addEventListener("change", async () => {
+    const chosen = picker.value;
+    picker.value = active[0];
+    await switchTab(chosen, ".settings-tabs-select select");
+  });
+  const switcher = el("div", { class: "settings-tabs-wrap" }, menu,
+    el("div", { class: "settings-tabs-select" }, field("Sección de " + title.toLowerCase(), picker)));
+  return ctx.page(title, "", el("div", { class: "stack" }, sitePermissions(ctx), switcher, active[2]()));
 }
 
 function sitePermissions(ctx) {

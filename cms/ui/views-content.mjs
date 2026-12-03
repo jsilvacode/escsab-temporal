@@ -291,20 +291,38 @@ export function lessonView(ctx) {
     cover);
   const controls = el("div", { class: "row editorial-actions" },
     previewControl(ctx, { quarterId: quarter.id, section, ...(reading && { lessonId: lesson.id, dayId: activeDay.id }) }),
-    privateEditing(ctx) ? actionLink("Revisar para publicar", "#publicacion", "secondary") : null);
+    privateEditing(ctx) ? actionLink("Revisar para publicar", "#publicacion", "secondary accent-soft", { lead: "cloudCheck" }) : null);
+  const hasReading = day => Boolean(day.contentMarkdown?.trim() || day.contentBlocks?.length);
   const dayButtons = reading ? el("nav", { class: "editorial-days", "aria-label": "Días de la lección" },
-    lesson.days.map(day => button(day.dayName, { appearance: "editorial-day", "data-day": day.id,
-      "aria-current": day.id === activeDay.id ? "page" : null,
-      onClick: () => choose({ dayId: day.id }, '[data-day="' + day.id + '"]'),
-    }))) : null;
-  const count = lesson?.days.filter(day => day.contentMarkdown?.trim() || day.contentBlocks?.length).length;
+    lesson.days.map(day => {
+      const done = hasReading(day);
+      const btn = el("button", {
+        type: "button", class: "button editorial-day", "data-day": day.id,
+        "data-has-reading": String(done), "aria-current": day.id === activeDay.id ? "page" : null,
+        onclick: () => choose({ dayId: day.id }, '[data-day="' + day.id + '"]'),
+      }, el("span", { class: "day-dot", "aria-hidden": "true" }), el("span", {}, day.dayName));
+      return btn;
+    })) : null;
+  const daySelectControl = reading ? select("editorialDayPicker", lesson.days.map(day => [
+    day.id, (day.dayName ?? day.id) + (day.title ? " · " + day.title : "") + (hasReading(day) ? "" : " (pendiente)"),
+  ]), activeDay.id, { "aria-label": "Elegir día de la lección" }) : null;
+  if (daySelectControl) {
+    daySelectControl.addEventListener("change", () => choose({ dayId: daySelectControl.value }, ".editorial-days-select select"));
+  }
+  const dayPicker = reading ? el("div", { class: "editorial-days-wrap" },
+    dayButtons,
+    el("div", { class: "editorial-days-select" }, field("Día de la lección", daySelectControl))) : null;
+  const count = lesson?.days.filter(hasReading).length;
   return el("section", { class: "stack editorial-workspace", "aria-label": "Mi trimestre" }, target.node, tabs, heading,
     section === "portada" ? quarterCover(ctx, quarter) : section === "introduccion"
       ? el("div", { class: "stack" }, el("div", { class: "row" }, importControl(ctx, quarter)), quarterIntroduction(ctx, quarter))
       : reading ? el("div", { class: "stack" },
-        el("div", { class: "row row-between" }, el("h2", {}, "Contenido de la lección"),
-          el("div", { class: "row" }, importControl(ctx, quarter, lesson), el("span", { class: "muted small" }, count + " de " + lesson.days.length + " días con lectura"))),
-        dayButtons, editDay(ctx, quarter, lesson, activeDay), lessonDetails(ctx, quarter, lesson))
+        el("div", { class: "row row-between section-bar" }, el("h2", {}, "Contenido de la lección"),
+          el("div", { class: "row section-bar-tools" },
+            el("span", { class: "status " + (count === lesson.days.length ? "green" : "blue") + " day-count-pill" },
+              count + " de " + lesson.days.length + " días con lectura"),
+            importControl(ctx, quarter, lesson))),
+        dayPicker, editDay(ctx, quarter, lesson, activeDay), lessonDetails(ctx, quarter, lesson))
         : empty("Este trimestre todavía no tiene lecciones."),
     controls);
 }
