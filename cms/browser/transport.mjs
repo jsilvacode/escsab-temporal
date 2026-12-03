@@ -656,7 +656,7 @@ export async function createBrowserRequest({
           const { snapshot: _sent, ...publication } = await createGitHub(state.connection).prepare({
             base, snapshot: selected, readAsset: vault.getAsset, includeDrafts: state.staging,
           });
-          state.publication = { ...publication, before: publication.main, state: "submitting" };
+          state.publication = { ...publication, before: publication.main, state: "submitting", startedAt: new Date().toISOString() };
         }
         if (state.staging) {
           const pieces = pendingEditorialPieces(base, snapshot).filter(item => data.pieces.includes(item.id));
@@ -677,7 +677,7 @@ export async function createBrowserRequest({
           if (!revision) throw new Error("Elige una actualización que figure en el historial.");
           const { snapshot: _sent, ...publication } = await createGitHub(state.connection).undo(revision, { includeDrafts: state.staging });
           state.publicationSnapshot = state.draft.base;
-          state.publication = { ...publication, before: publication.main, kind: "undo", state: "submitting", intent: "manual" };
+          state.publication = { ...publication, before: publication.main, kind: "undo", state: "submitting", intent: "manual", startedAt: new Date().toISOString() };
         }
         return saved(description(state));
       }

@@ -1,7 +1,7 @@
 import { openContextImport } from "./context-import.mjs";
 import { reviewSourcesPanel } from "./review-sources.mjs";
 import {
-  actionLink, area, bindForm, button, card, checkbox, confirmDialog, el, empty, feedback, field, formattedDate, input,
+  actionLink, area, bindForm, button, card, checkbox, confirmDialog, el, empty, feedback, field, formattedDate, icon, input,
   readingPreview, referencesList, roleLabel, select, setFeedback, status, table,
 } from "./dom.mjs";
 import { catalogTarget, lessonLabel, quarterLabel, quarterResources, readings, resourceForm, watchCatalog } from "./views-content.mjs";
@@ -621,18 +621,77 @@ export function publicationView(ctx) {
   return ctx.page("Revisión y publicación", current.title, body);
 }
 
+const releaseStartTimes = new Map();
+
+function formatElapsed(ms) {
+  const total = Math.max(0, Math.floor(ms / 1000));
+  const mins = Math.floor(total / 60);
+  const secs = String(total % 60).padStart(2, "0");
+  return mins + ":" + secs;
+}
+
+function releaseProgress(release, local) {
+  const states = ["submitting", "validating", "deploying", "published"];
+  const steps = local
+    ? [["submitting", "Preparando"], ["validating", "Validando copia"], ["deploying", "Actualizando"], ["published", "Publicado"]]
+    : [["submitting", "GitHub · Envío"], ["validating", "GitHub · Validación"], ["deploying", "Vercel · Despliegue"], ["published", "Publicado"]];
+  const messages = {
+    submitting: "Enviando las piezas seleccionadas a GitHub…",
+    validating: local ? "Construyendo y comprobando la copia local…" : "GitHub Actions está validando y construyendo el sitio…",
+    deploying: "Validación lista. Esperando el despliegue en Vercel…",
+    published: "Las piezas seleccionadas ya están publicadas en línea.",
+    failed: "La actualización se detuvo. Tus cambios siguen guardados en tu borrador.",
+  };
+  const currentIndex = states.indexOf(release.state);
+  const pending = ["submitting", "validating", "deploying"].includes(release.state);
+  const failed = release.state === "failed";
+  const done = release.state === "published";
+  const key = release.branch || release.commit || release.id || "current";
+  if (!releaseStartTimes.has(key)) {
+    const parsed = release.startedAt ? Date.parse(release.startedAt) : NaN;
+    releaseStartTimes.set(key, Number.isFinite(parsed) ? parsed : Date.now());
+  }
+  const started = releaseStartTimes.get(key);
+  const elapsed = pending ? el("span", { class: "release-elapsed", "aria-live": "off" }, formatElapsed(Date.now() - started)) : null;
+  if (elapsed) {
+    const tick = setInterval(() => {
+      if (!elapsed.isConnected) return clearInterval(tick);
+      elapsed.textContent = formatElapsed(Date.now() - started);
+    }, 1000);
+  }
+  const head = el("div", { class: "release-status-row" + (done ? " is-done" : failed ? " is-failed" : " is-active"), role: "status", "aria-live": "polite" },
+    el("div", { class: "release-status-main" },
+      pending ? el("span", { class: "spinner", "aria-hidden": "true" })
+        : done ? icon("checkCircle", 18) : icon("arrow", 18),
+      el("span", { class: "release-status-text" }, messages[release.state] ?? "Estado actualizado.")),
+    elapsed);
+
+  const bar = el("div", { class: "release-bar", "data-stage": release.state, "aria-hidden": "true" },
+    el("span", { class: "release-bar-fill" + (pending ? " is-moving" : "") }));
+
+  const list = el("ol", { class: "release-steps", "aria-label": "Avance de publicación" }, steps.map(([, label], index) => {
+    let stage = "upcoming";
+    if (done || (currentIndex >= 0 && index < currentIndex)) stage = "done";
+    else if (currentIndex === index) stage = "active";
+    else if (failed && index === 1) stage = "failed";
+    const marker = stage === "active"
+      ? el("span", { class: "spinner spinner-sm", "aria-hidden": "true" })
+      : stage === "done"
+        ? icon("checkCircle", 16)
+        : el("span", { class: "release-step-num", "aria-hidden": "true" }, String(index + 1));
+    return el("li", { class: "release-step is-" + stage },
+      el("span", { class: "release-step-icon" }, marker),
+      el("span", { class: "release-step-label" }, label));
+  }));
+
+  return el("div", { class: "release-progress" }, head, bar, list);
+}
+
 function browserPublication(ctx) {
   const release = ctx.release;
   const local = ctx.capabilities.sandbox;
   const testSite = local || ctx.capabilities.staging;
   const pending = ["submitting", "validating", "deploying"].includes(release?.state);
-  const messages = {
-    submitting: "Enviando las piezas seleccionadas a GitHub…",
-    validating: local ? "Construyendo y comprobando la copia local…" : "GitHub está comprobando la actualización.",
-    deploying: "Validación lista. Esperando el despliegue de Vercel.",
-    published: "Las piezas seleccionadas ya se pueden ver en el sitio.",
-    failed: "La actualización se detuvo. Tus cambios siguen guardados.",
-  };
   const releaseUrl = release?.pages?.[0] ?? "/";
   const pieces = ctx.pieces;
   const choices = new Map();
@@ -676,10 +735,10 @@ function browserPublication(ctx) {
   }
   const body = el("div", { class: "stack" },
     release ? card("Última actualización", el("div", { class: "stack" },
-      feedback(messages[release.state] ?? "Estado actualizado.", release.state === "published" ? "success" : "info"),
+      releaseProgress(release, local),
       release.error ? feedback(release.error, "warn", release.details) : null,
-      release.state === "published" ? actionLink("Abrir lo publicado", releaseUrl, "secondary", { target: "_blank", rel: "noopener" }) : null,
-      release.state === "failed" && release.log ? actionLink("Ver detalle de GitHub", release.log, "secondary", { target: "_blank", rel: "noopener noreferrer" }) : null)) : null,
+      release.state === "published" ? actionLink("Abrir lo publicado", releaseUrl, "secondary", { target: "_blank", rel: "noopener", trail: "external" }) : null,
+      release.state === "failed" && release.log ? actionLink("Ver detalle de GitHub", release.log, "secondary", { target: "_blank", rel: "noopener noreferrer", trail: "external" }) : null)) : null,
     card("Piezas pendientes", el("div", { class: "stack" },
       testSite ? pieces.length
         ? el("p", {}, "Marca las piezas que ya revisaste. Las demás quedan en tu borrador.")

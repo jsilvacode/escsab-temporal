@@ -472,12 +472,17 @@ function buildShell(route, ctx, mainContent) {
     renderLogin();
   }) });
   const selected = pages[route];
-  const publishLabel = publicationInProgress() ? "Ver actualización" : "Revisar publicación";
+  const inFlight = publicationInProgress();
+  const publishLabel = inFlight ? "Ver actualización" : "Revisar publicación";
   const publishButton = transport && ctx.draft ? button(publishLabel, {
-    appearance: "small topbar-publish", lead: "cloudCheck", "data-cms-publish": "", disabled: sending,
+    appearance: "small topbar-publish" + (inFlight ? " is-busy" : ""),
+    lead: inFlight ? undefined : "cloudCheck", "data-cms-publish": "", disabled: sending,
     onClick: () => navigate("publicacion"),
   }) : null;
-  if (publishButton && pendingCount > 0 && !publicationInProgress()) {
+  if (publishButton && inFlight) {
+    publishButton.prepend(el("span", { class: "spinner spinner-light", "aria-hidden": "true" }));
+  }
+  if (publishButton && pendingCount > 0 && !inFlight) {
     publishButton.append(el("span", { class: "button-badge" }, pendingCount));
   }
 
