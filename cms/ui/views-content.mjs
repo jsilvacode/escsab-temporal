@@ -192,24 +192,27 @@ function activationForm(ctx, { quarter, entry }) {
       "Se reemplazará la fecha de activación de «" + scheduledQuarter.title + "».", "Reemplazar")) return;
     return ctx.change("quarter.schedule", { quarterId: quarter.id, date: data.get("activationDate") }, "Programación guardada. Revisa la pieza «Vigencia del trimestre» en Publicaciones.");
   }) : null;
-  const action = (label, message, operation, body) => button(label, {
-    appearance: "secondary", onClick: async event => {
+  const action = (label, message, operation, body, appearance = "secondary", lead) => button(label, {
+    appearance, lead, onClick: async event => {
       const control = event.currentTarget;
       if (!await confirmDialog(label, message, "Confirmar")) return;
       control.disabled = true;
-      try { await ctx.change(operation, { quarterId: quarter.id, ...body }, "Cambio guardado. Pulsa Publicar para aplicarlo."); }
+      try { await ctx.change(operation, { quarterId: quarter.id, ...body }, "Cambio guardado. Ve a Publicaciones y marca «Vigencia del trimestre» para aplicarlo en línea."); }
       catch (error) { ctx.notify(error.message, "error"); }
       finally { control.disabled = false; }
     },
   });
-  return card("Vigencia del sitio", el("div", { class: "stack-compact" },
-    current ? el("p", {}, "Vigente ahora · " + current.title) : null,
-    active && ctx.live.activeQuarterId !== quarter.id ? el("p", {}, "Este trimestre quedará vigente al publicar.") : null,
+  return card("Vigencia del sitio (portada)", el("div", { class: "stack-compact" },
+    current ? el("p", {}, "En portada ahora · ", el("strong", {}, current.title)) : null,
+    active && ctx.live.activeQuarterId === quarter.id ? el("div", { class: "stack-compact" },
+      el("span", { class: "status green" }, "Este trimestre ya está en portada"),
+      el("p", { class: "small muted" }, "Para poner otro trimestre primero en portada, selecciónalo arriba en Calendario.")) : null,
+    active && ctx.live.activeQuarterId !== quarter.id ? el("p", { class: "notice success small" }, "Este trimestre quedará en portada al confirmar en Publicaciones.") : null,
     scheduledQuarter ? el("p", {}, (scheduledOnSite ? "Programado" : "Programación en borrador") + " · " + schedule.date + " · " + scheduledQuarter.title) : null,
-    ctx.canEdit && !active ? action("Activar manualmente", "«" + quarter.title + "» quedará en la portada al publicar.", "quarter.activate") : null,
+    ctx.canEdit && !active ? action("Poner en portada principal", "«" + quarter.title + "» pasará a mostrarse primero en la portada al publicar la pieza «Vigencia del trimestre».", "quarter.activate", {}, "accent-soft", "checkCircle") : null,
     scheduleForm,
     ctx.canEdit && ownSchedule ? action("Cancelar programación", "Se retirará la fecha de activación de este trimestre.", "quarter.schedule", { date: "" }) : null,
-    ctx.canEdit && !active && entry.status !== "published" ? el("p", { class: "small muted" }, "Para programarlo, selecciona Publicado en Visibilidad.") : null), {
+    ctx.canEdit && !active && entry.status !== "published" && !ctx.capabilities.staging ? el("p", { class: "small muted" }, "Para programarlo, selecciona Publicado en Visibilidad.") : null), {
     action: button("Actualizar estado", { appearance: "small secondary", onClick: () => ctx.refresh() }),
   });
 }
