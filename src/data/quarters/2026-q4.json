@@ -5132,6 +5132,12 @@
             "title": "sha256:956c4b6c7b3c87200e807ce49d6aec1538c579cc3f4a3788ded96ac92252dd76",
             "contentMarkdown": "sha256:032d168e9a0d0156e1e983e41b0974f759a2a53ec923d880fb015a40c1709442",
             "keyVerse": "sha256:21f0f6d71deeae1851b7fdfdcc3af22ec1325d094f25fbf3b34cd3fe166e4531"
+          },
+          "audio": {
+            "title": "Lección 12 — Sábado",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-SABADO.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5156,6 +5162,12 @@
             "date": "sha256:99a3b460efc70e3d611bbb4e23894fd3282394b1409f764f16d36659bf78097b",
             "title": "sha256:79d03129f101f392366c813bd7667b111e56d08351c0fa80824e8f97bf8dfa69",
             "contentMarkdown": "sha256:1f4eaadbd520a3627c0fd0ce2202acb81c400c40c7668807e2ad54d4b8b49a53"
+          },
+          "audio": {
+            "title": "Lección 12 — Domingo",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-DOMINGO.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5180,6 +5192,12 @@
             "date": "sha256:61b61093cc9cf040a28e614b831ac61502736c85bb4a07b41e2268d802d1151a",
             "title": "sha256:e38264495e2b83f78c30965b2d9f427b1d53374384e14e3f8f391e2b84bbf357",
             "contentMarkdown": "sha256:366e982f8bf13e7ee5efe3da48c050a594d8b18dbcaccafefa0ac11d34420ffb"
+          },
+          "audio": {
+            "title": "Lección 12 — Lunes",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-LUNES.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5204,6 +5222,12 @@
             "date": "sha256:6ce6ce287fa7a3e95dbf821e3f9acd8e9894e32b21453f063ad34c4014e2e995",
             "title": "sha256:1cbeadad1882f56142735ae98925ea0c2b6522db5ce72b9e6a8fe3c30a5a1a06",
             "contentMarkdown": "sha256:fe6dee4ee5e7bc0b8103279e462bce9cb8331d3ddcf7740080ed47d9d1a2760c"
+          },
+          "audio": {
+            "title": "Lección 12 — Martes",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MARTES.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5228,6 +5252,12 @@
             "date": "sha256:1be53225b9e85e9683c50ee9d75f04599aff966ce19c859eeea7ff9218baa3fb",
             "title": "sha256:da9745be03fbed6b3ac264474df2a257f8b23a91130f6bcd5051d649caea651e",
             "contentMarkdown": "sha256:bc2eb75089b9f00a36bd67183b6524ef62747adf350d0f2b011b7f77c5839220"
+          },
+          "audio": {
+            "title": "Lección 12 — Miércoles",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MIERCOLES.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5252,6 +5282,12 @@
             "date": "sha256:b84da9b0610b1d93da9433fc87eebe79f93facac78296ae7af88b739d83672dd",
             "title": "sha256:f0a4256497860bca50266cf813624de5d23f0ea98b76c67073601c463accc96e",
             "contentMarkdown": "sha256:490efe1baa5cf7b150facc8f286e9df1d2f05d06543ae32b198627a2303afa48"
+          },
+          "audio": {
+            "title": "Lección 12 — Jueves",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-JUEVES.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         },
         {
@@ -5278,6 +5314,12 @@
             "title": "sha256:258e462c9ede3bb6ca52d7d6080b73a7ebd7d0c52a037ea1d51d2dd7d18281d3",
             "contentMarkdown": "sha256:e04dd852f4cb7acf899c5942bc8e6c5857cd0969807d89a7f477971dc96ed1d4",
             "fridayReadingAnchor": "sha256:662f77d7eb69bcaabf0af321fe4d75a473b913ed3b679573f9b841e6718115ed"
+          },
+          "audio": {
+            "title": "Lección 12 — Viernes",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-VIERNES.mp3",
+            "duration": "",
+            "narrator": "Audio Escuela Sabática"
           }
         }
       ],
@@ -5306,6 +5348,181 @@
           },
           "checksum": "sha256:1f4b45b7769903438c6a3f88a9399bc0c0357b6d9f5150366e83c9c724aaa5bb",
           "sizeBytes": 18002972
+        },
+        {
+          "id": "audio-12-domingo",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "domingo",
+          "title": "Lección 12 — Domingo",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-DOMINGO.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-DOMINGO.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"37ba52-661c31114e970\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:53 GMT"
+          },
+          "sizeBytes": 3652178
+        },
+        {
+          "id": "audio-12-jueves",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "jueves",
+          "title": "Lección 12 — Jueves",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-JUEVES.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-JUEVES.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"3884d2-661c31155748d\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:57 GMT"
+          },
+          "sizeBytes": 3704018
+        },
+        {
+          "id": "audio-12-lunes",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "lunes",
+          "title": "Lección 12 — Lunes",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-LUNES.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-LUNES.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"50aab2-661c3117ee9a0\"",
+            "lastModified": "Thu, 03 Dec 2026 23:25:00 GMT"
+          },
+          "sizeBytes": 5286578
+        },
+        {
+          "id": "audio-12-martes",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "martes",
+          "title": "Lección 12 — Martes",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MARTES.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MARTES.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"516212-661c311354a56\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:55 GMT"
+          },
+          "sizeBytes": 5333522
+        },
+        {
+          "id": "audio-12-miercoles",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "miercoles",
+          "title": "Lección 12 — Miércoles",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MIERCOLES.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-MIERCOLES.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"3f43b2-661c310f31d43\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:51 GMT"
+          },
+          "sizeBytes": 4146098
+        },
+        {
+          "id": "audio-12-sabado",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "sabado",
+          "title": "Lección 12 — Sábado",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-SABADO.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-SABADO.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"1bf0f2-661c310e492ae\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:50 GMT"
+          },
+          "sizeBytes": 1831154
+        },
+        {
+          "id": "audio-12-viernes",
+          "type": "audio",
+          "role": "daily-audio",
+          "lessonNumber": 12,
+          "dayId": "viernes",
+          "title": "Lección 12 — Viernes",
+          "description": "Audio resumen · Audio Escuela Sabática",
+          "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-VIERNES.mp3",
+          "external": true,
+          "storage": "external",
+          "source": {
+            "kind": "url",
+            "url": "https://www.audioescuelasabatica.com/wp-content/uploads/2026/10/LECCION-12-VIERNES.mp3",
+            "allowedContentTypes": [
+              "audio/mpeg",
+              "audio/mp3",
+              "application/octet-stream"
+            ],
+            "maxBytes": 50000000,
+            "etag": "\"3b4ab2-661c311596070\"",
+            "lastModified": "Thu, 03 Dec 2026 23:24:57 GMT"
+          },
+          "sizeBytes": 3885746
         }
       ],
       "title": "Revelaciones proféticas del fin de los tiempos",
@@ -5528,7 +5745,33 @@
           }
         }
       ],
-      "resources": [],
+      "resources": [
+        {
+          "id": "ppt-13",
+          "type": "ppt",
+          "role": "weekly-presentation",
+          "lessonNumber": 13,
+          "title": "Presentación PPT — Lección 13",
+          "description": "Presentación preparada por Sergio Fustero y Eunice Laveda",
+          "url": "/recursos/2026-q4/ppt/leccion-13.pptx",
+          "storage": "local",
+          "source": {
+            "kind": "url",
+            "url": "https://www.fustero.es/2026t413.pptx",
+            "allowedContentTypes": [
+              "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+              "application/octet-stream"
+            ],
+            "maxBytes": 80000000,
+            "provider": "Fustero",
+            "providerUrl": "https://www.fustero.es/",
+            "etag": "\"158c827-661ac841ace0e\"",
+            "lastModified": "Wed, 02 Dec 2026 20:30:38 GMT"
+          },
+          "checksum": "sha256:0444a4cae6a8229ab78035dedecb80381cc02e5e86d957c6885bae9c82fc6130",
+          "sizeBytes": 22595623
+        }
+      ],
       "title": "Bendiciones de la palabra profética",
       "dateRange": "Para el 26/12/2026",
       "startDate": "2026-12-19",
