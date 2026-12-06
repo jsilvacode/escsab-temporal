@@ -9,7 +9,7 @@
     {
       "id": "leccion-01",
       "number": 1,
-      "title": "Lección 01",
+      "title": "LA INTERPRETACIÓN DE LAS PROFECÍAS APOCALÍPTICAS",
       "dateRange": "26 de diciembre al 1 de enero",
       "startDate": "2026-12-26",
       "endDate": "2027-01-01",
@@ -18,53 +18,507 @@
           "id": "sabado",
           "dayName": "Sábado",
           "date": "2026-12-26",
-          "title": "Sábado",
-          "contentMarkdown": ""
+          "title": "Sábado: LA INTERPRETACIÓN DE LAS PROFECÍAS APOCALÍPTICAS",
+          "contentMarkdown": "**LEE PARA EL ESTUDIO DE ESTA SEMANA:**\n Daniel 2:28; Mateo 24:15-16; 2 Tesalonicenses 2:3–8; Lucas 24:27.\n\n**PARA MEMORIZAR:** «El misterio que el rey demanda, ni sabios, ni astrólogos, ni magos, ni adivinos lo pueden revelar. Pero hay un Dios en el cielo que revela los misterios. Él ha mostrado al rey Nabucodonosor lo que ha de suceder en los últimos días» *(Dan. 2:27-28)*.\n\nEn la filosofía existen diferentes conceptos acerca del tiempo. Para algunos filósofos, el tiempo se desenvuelve de manera circular, cíclica, repetitiva, volviendo constantemente a sus orígenes y repitiendo el mismo ciclo una y otra vez, sin fin. Pero ese no es el modelo bíblico. La Palabra de Dios enseña un concepto lineal del tiempo en el que el mundo tuvo un comienzo en el tiempo y tendrá un final.\n\nY, aunque conocemos el pasado, los seres humanos estamos más preocupados por el futuro. ¿Qué sucederá, cuándo y por qué? Y, lo más importante, ¿cómo nos afectará? Dios conoce esta preocupación, por lo que nos ha revelado el futuro a través de las profecías apocalípticas, en las que usó símbolos e imágenes que a veces resultan desafiantes para nuestra comprensión, pero que destacan la singularidad e importancia de esos mensajes. Por eso, además de utilizar estos símbolos e imágenes para compartir con nosotros su plan para el futuro y exhortarnos, el Señor nos ha proporcionado, dentro de la propia Biblia, el método para interpretar esas imágenes y símbolos. Esta semana exploraremos ese método.",
+          "studyReferences": [
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 28,
+              "display": "Daniel 2:28"
+            },
+            {
+              "book": "Mateo",
+              "chapter": 24,
+              "verseStart": 15,
+              "display": "Mateo 24:15-16",
+              "verseEnd": 16
+            },
+            {
+              "book": "2 Tesalonicenses",
+              "chapter": 2,
+              "verseStart": 3,
+              "display": "2 Tesalonicenses 2:3–8",
+              "verseEnd": 8
+            },
+            {
+              "book": "Lucas",
+              "chapter": 24,
+              "verseStart": 27,
+              "display": "Lucas 24:27"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 27,
+              "display": "Dan. 2:27-28",
+              "verseEnd": 28
+            }
+          ],
+          "keyVerse": {
+            "reference": {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 27,
+              "display": "Dan. 2:27-28",
+              "verseEnd": 28
+            },
+            "text": "El misterio que el rey demanda, ni sabios, ni astrólogos, ni magos, ni adivinos lo pueden revelar. Pero hay un Dios en el cielo que revela los misterios. Él ha mostrado al rey Nabucodonosor lo que ha de suceder en los últimos días"
+          },
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:893088978d739b4a59748d1d92ea9131c3be791298dafe21a00a50cbace6795d",
+              "title": "sha256:20e37d3829fab9c079881a463a8a787fe10b0e97c092a5387837c509a6f89b49",
+              "verse": "sha256:fa0fb732062882b77fe5b157955bd92c9cf5fdeb92b0ebd9eb63f141abe59db2",
+              "date": "sha256:2b35316104d6d369f4e2558736e93bcab4a08a302548e43117232ef676f77737",
+              "lessonTitle": "sha256:bd2de89cdf2016327cc26a251ec06a8c642cb98126f52bbf67edf0aae6514cb9"
+            },
+            "printedDate": "Sábado 26 de diciembre",
+            "language": "es",
+            "location": "Documento · Sabado",
+            "file": "leccion 1.html"
+          },
+          "subtitle": "",
+          "imageAlt": "Imagen de lectura: Sábado: LA INTERPRETACIÓN DE LAS PROFECÍAS APOCALÍPTICAS"
         },
         {
           "id": "domingo",
           "dayName": "Domingo",
           "date": "2026-12-27",
-          "title": "Domingo",
-          "contentMarkdown": ""
+          "title": "RESUMEN HISTÓRICO",
+          "contentMarkdown": "«Pero hay un Dios en el cielo que revela los misterios. Él ha mostrado al rey Nabucodonosor lo que ha de suceder en los últimos días. Tu sueño y las visiones de tu cabeza son estos» *(Dan. 2:28)*.\n\nEl libro de Daniel contiene algunas de las profecías más poderosas y racionalmente atrayentes. Los estudiosos de la Biblia han investigado desde la antigüedad los escritos de este profeta judío cautivo en Babilonia, y un punto que queda claro en sus textos —especialmente en las profecías de Daniel 2, 7 y 8— es que Daniel abarca un amplio espectro de la historia mundial. No se ocupa solo de un momento y un lugar concretos, sino de algo mucho más amplio, que es la historia del mundo en relación con el pueblo de Dios y el plan que él tiene para la raza humana.\n\nLee Daniel 2:38 y 8:20-21. El profeta menciona en estos versículos tres de los cuatro grandes reinos descritos en las visiones que le fueron mostradas. ¿Qué nos dice eso acerca del alcance histórico de estas profecías? ¿Se limitan a un momento específico del pasado o solo a algunos acontecimientos futuros que aún no han tenido lugar? ¿Qué información proveen los propios textos acerca del método correcto para interpretar estas profecías?\n\nAl abarcar la historia mundial desde su época hasta «el tiempo del fin» (una frase que aparece cinco veces en el libro de Daniel y en ningún otro lugar de las Escrituras), Daniel muestra cuán amplios son los temas que aborda. Es importante saberlo, pues algunos quisieran limitar todas esas profecías al pasado, incluso antes de la era cristiana; otros pretenden situar su cumplimiento en un futuro lejano, en acontecimientos que van más allá incluso de nuestro tiempo. Sin embargo, es difícil entender cómo alguien que lee atentamente los textos y deja que las Escrituras se interpreten a sí mismas podría llegar a otra conclusión que no sea que las profecías de Daniel abarcan un amplio período de la historia mundial, desde su época hasta el fin.\n\nPor ejemplo, el ángel intérprete da prácticamente esa interpretación en Daniel 7:17-18. Por esta razón, muchos intérpretes han entendido estas profecías a lo largo de los siglos como una gran secuencia histórica de reinos sucesivos desde los días del profeta hasta el fin. Este enfoque se conoce como **historicista** y es la base de la comprensión adventista de la profecía, tal y como es explicada por la propia Biblia.\n\nLee Daniel 2 hasta que puedas percibir por ti mismo el recorrido histórico de los imperios mundiales presentado en el capítulo. Asegúrate de familiarizarte suficientemente con él como para ser capaz de compartirlo con otros, ya que sienta las bases para las profecías que aparecen luego.",
+          "studyReferences": [
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 28,
+              "display": "Dan. 2:28"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 0,
+              "display": "Daniel 2"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 7,
+              "verseStart": 0,
+              "display": "Daniel 7"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 8,
+              "verseStart": 0,
+              "display": "Daniel 8"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 38,
+              "display": "Daniel 2:38"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 8,
+              "verseStart": 20,
+              "display": "Daniel 8:20-21",
+              "verseEnd": 21
+            },
+            {
+              "book": "Daniel",
+              "chapter": 7,
+              "verseStart": 17,
+              "display": "Daniel 7:17-18",
+              "verseEnd": 18
+            }
+          ],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:36b25a9a2e66913a9de025bb25b42e52ca4aa841e7ae11cf47e8e4967a04f347",
+              "title": "sha256:8abd4d9b07ca4c14906cd5ca4fdc7cc78bd7916aed0d8abe772d9f7c927d7685",
+              "date": "sha256:0718554c3fb28f7067f6745dcdb06a0529b357a1c54266d024f2478081b18f7e"
+            },
+            "printedDate": "Domingo 27 de diciembre",
+            "language": "es",
+            "location": "Documento · Domingo",
+            "file": "leccion 1.html"
+          }
         },
         {
           "id": "lunes",
           "dayName": "Lunes",
           "date": "2026-12-28",
-          "title": "Lunes",
-          "contentMarkdown": ""
+          "title": "EL MÉTODO DE INTERPRETACIÓN EMPLEADO POR JESÚS",
+          "contentMarkdown": "«Cuando vean en el lugar santo la abominación desoladora, predicha por el profeta Daniel –el que lee, entienda–, entonces los que estén en Judea huyan a los montes» *(Mat. 24:15-16; ver también Luc. 21:20-22)*.\n\nEsta es una de las pocas ocasiones en que Jesús mismo interpreta una profecía apocalíptica; en este caso, del libro de Daniel. Debemos prestar mucha atención a lo que el Señor dice, pues revela un principio crucial acerca de la interpretación bíblica.\n\nPresta atención al contexto inmediato de Mateo 24:15-16. ¿A quién se dirigía Jesús? ¿Qué preguntas estaba respondiendo? ¿Cuál es el trasfondo de su interpretación? \n\n> Mateo 24:15-16 15» Por tanto, cuando ustedes vean la abominación de la desolación, de que se habló por medio del profeta Daniel, colocada en el lugar santo, y el que lea que entienda, \n> 16 entonces los que estén en Judea, huyan a los montes.\n\nIndependientemente de las numerosas cuestiones que se plantean, las palabras de Cristo presentan un punto muy importante para quienes están interesados en comprender la profecía apocalíptica y el libro de Daniel en particular. Jesús interpreta las secciones de Daniel acerca de la abominación desoladora (ver Dan. 9:27; 11:31; 12:11) como algo que ocurriría en el futuro, después de su paso por la tierra y del diálogo que estaba manteniendo con sus discípulos alrededor del año 31 d. C.\n\nEste es un punto crucial, pues muchos eruditos e intérpretes de la Biblia han afirmado a lo largo de los años que todas las profecías del libro de Daniel se cumplieron casi dos siglos antes del ministerio de Cristo. En otras palabras, afirman que estas profecías no se refieren al futuro ni a evento alguno relacionado con el fin de los tiempos, sino que se cumplieron en ocasión de la revuelta macabea del siglo II a. C. Obviamente, Jesús no interpretaba de esa manera las profecías de Daniel, ya que situó su cumplimiento después de su propio ministerio terrenal.\n\nVivimos en una época en la que el secularismo está en guerra con la fe cristiana. En tal sentido, una forma de debilitar nuestra fe es hacernos creer que no existe tal cosa como la profecía bíblica predictiva referida a nuestro futuro. ¿Cómo puede la interpretación que Jesús hizo de la profecía de Daniel protegernos de ese insidioso ataque contra nuestra fe?",
+          "studyReferences": [
+            {
+              "book": "Mateo",
+              "chapter": 24,
+              "verseStart": 15,
+              "display": "Mateo 24:15-16",
+              "verseEnd": 16
+            },
+            {
+              "book": "Lucas",
+              "chapter": 21,
+              "verseStart": 20,
+              "display": "Luc. 21:20-22",
+              "verseEnd": 22
+            },
+            {
+              "book": "Daniel",
+              "chapter": 9,
+              "verseStart": 27,
+              "display": "Dan. 9:27"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 11,
+              "verseStart": 31,
+              "display": "Daniel 11:31"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 12,
+              "verseStart": 11,
+              "display": "Daniel 12:11"
+            }
+          ],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:d0b3451e79832de554d8a119b6ee6c3370ead878983d5ac6ae45123c64a3ad9a",
+              "title": "sha256:c2ec86b6cc41d6f43994d38a0ded86e860c5f4ccf9cd2dfaf3afa8a27cb8274e",
+              "date": "sha256:92d4f18beae26d4159cd788b5d8f6ab89c52c9435fd960b960294b2e2b22402c"
+            },
+            "printedDate": "Lunes 28 de diciembre",
+            "language": "es",
+            "location": "Documento · Lunes",
+            "file": "leccion 1.html"
+          }
         },
         {
           "id": "martes",
           "dayName": "Martes",
           "date": "2026-12-29",
-          "title": "Martes",
-          "contentMarkdown": ""
+          "title": "LA INTERPRETACIÓN DE LOS SÍMBOLOS (DAN. 2:38; 8:21; APOC. 12:9; 17:15)",
+          "contentMarkdown": "La literatura apocalíptica es rica en símbolos que han emocionado, desconcertado e inspirado a los estudiosos de la Biblia durante miles de años. Un símbolo transmite una idea o un concepto distintos del símbolo mismo. En algunos casos, puede que no haya una conexión natural entre el símbolo y lo que simboliza (por ejemplo, un árbol como símbolo de un creyente); en otros, existe una relación clara entre ambos (por ejemplo, el fuego como símbolo de destrucción). A menudo, pero no siempre, la propia Biblia explica el significado de los símbolos utilizados en ella.\n\nEstudia los siguientes símbolos y escribe el significado que se les da en los textos:\n\n| Pasaje | Símbolo | Significado bíblico |\n| --- | --- | --- |\n| Dan. 2:38 | Cabeza de oro | ____ |\n| Dan. 2:44-45 | Piedra | ____ |\n| Dan. 7:17 | Cuatro bestias | ____ |\n| Dan. 8:21 | Macho cabrío | ____ |\n| Apoc. 1:20 | Siete estrellas | ____ |\n| Apoc. 1:20 | Candelabros | ____ |\n| Apoc. 4:5 | Lámparas | ____ |\n| Apoc. 12:9 | Dragón | ____ |\n| Apoc. 17:9-10 | Siete cabezas | ____ |\n| Apoc. 17:12 | Diez cuernos | ____ |\n| Apoc. 17:15 | Agua | ____ |\n\nPresta atención a lo siguiente:\n\n- (1) el significado del símbolo es expresado claramente en el texto bíblico, lo que facilita la tarea del intérprete;\n\n- (2) el significado se encuentra en su entorno inmediato, lo que sugiere que debemos prestar mucha atención al contexto de un versículo; y\n\n- (3) un símbolo puede tener más de un significado, pero debemos aceptar el elegido por el escritor bíblico. \n Por ejemplo, el agua puede ser un símbolo de vida (Juan 4:10-14; Apoc. 21:6), pero en algunos contextos, como en Apocalipsis 17:15, simboliza «muchedumbres».\n\nAl tratar con un símbolo cuyo significado no está claramente expresado en el texto donde aparece, debemos estudiar los diferentes significados que recibe en todos los pasajes donde aparece tal símbolo y seleccionar en oración el que parezca más compatible con el contexto inmediato del texto que nos interesa.\n\n¿Por qué en la Biblia se utilizan símbolos en estas profecías? ¿Por qué no se declaró explícitamente el significado de ellos para que no hubiera dudas al respecto? ¿Será porque Dios desea que estudiemos el tema de manera profunda y personal? ¿Pretende quizá ocultar el significado de algunos símbolos a ciertas personas? ¿Cuáles podrían ser las razones según tu opinión?",
+          "studyReferences": [
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 38,
+              "display": "Dan. 2:38"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 8,
+              "verseStart": 21,
+              "display": "Dan. 8:21"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 12,
+              "verseStart": 9,
+              "display": "Apoc. 12:9"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 17,
+              "verseStart": 15,
+              "display": "Apoc. 17:15"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 2,
+              "verseStart": 44,
+              "display": "Dan. 2:44-45",
+              "verseEnd": 45
+            },
+            {
+              "book": "Daniel",
+              "chapter": 7,
+              "verseStart": 17,
+              "display": "Dan. 7:17"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 1,
+              "verseStart": 20,
+              "display": "Apoc. 1:20"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 4,
+              "verseStart": 5,
+              "display": "Apoc. 4:5"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 17,
+              "verseStart": 9,
+              "display": "Apoc. 17:9-10",
+              "verseEnd": 10
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 17,
+              "verseStart": 12,
+              "display": "Apoc. 17:12"
+            },
+            {
+              "book": "Juan",
+              "chapter": 4,
+              "verseStart": 10,
+              "display": "Juan 4:10-14",
+              "verseEnd": 14
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 21,
+              "verseStart": 6,
+              "display": "Apoc. 21:6"
+            }
+          ],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:3e710f9e1fd81d54b16ca8ff4a7b86cd7deacb744ea7bdba51c53124a4546a66",
+              "title": "sha256:63e608c0fae3983db67c6916829c00dca25acfd556a7814851463b3f22a80a63",
+              "date": "sha256:76a08ff6788a34da3bafe158b3d24592188fa0572fcdef1fcddbbc86e1f1e71d"
+            },
+            "printedDate": "Martes 29 de diciembre",
+            "language": "es",
+            "location": "Documento · Martes",
+            "file": "leccion 1.html"
+          }
         },
         {
           "id": "miercoles",
           "dayName": "Miércoles",
           "date": "2026-12-30",
-          "title": "Miércoles",
-          "contentMarkdown": ""
+          "title": "LA OPINIÓN DE PABLO ACERCA DE LA PROFECÍA",
+          "contentMarkdown": "«Nadie los engañe en ninguna manera, porque ese día no vendrá sin que antes venga la apostasía y se manifieste el hombre de pecado, el hijo de perdición, que se opondrá y se exaltará contra todo lo que se llama Dios, o que se adora; hasta sentarse en el templo de Dios como Dios, haciéndose pasar por Dios. ¿No se acuerdan de que cuando estaba todavía con ustedes les decía esto? Ahora saben lo que impide que a su tiempo se manifieste; porque el misterio de iniquidad ya está obrando; solo espera que sea quitado de en medio el que ahora lo detiene. Entonces se manifestará aquel inicuo, a quien el Señor matará con el aliento de su boca y destruirá con el resplandor de su venida» *(2 Tes. 2:3–8)*.\n\nLee atentamente el texto anterior a la luz del tema de la lección de esta semana: cómo interpretar correctamente las profecías. Pablo señala aquí una serie de acontecimientos proféticos que habrían de culminar en la segunda venida. Enumera los acontecimientos mencionados por Pablo en los versículos anteriores en el orden en que aparecen:\n\n1. ____\n\n2. ____\n\n3. ____\n\n4. ____\n\nSegún Pablo, algunos de estos eventos ya habían comenzado a ocurrir en su época («el misterio de iniquidad ya está obrando» [2 Tes. 2:7]). Por lo tanto, Pablo, al igual que Daniel, sitúa el cumplimiento de la profecía apocalíptica dentro del curso de la historia, comenzando en su propia época y culminando en el fin del mundo. Aquí hay otra evidencia en favor de la interpretación **historicista** de la profecía, según la cual los acontecimientos siguen una secuencia histórica que puede rastrearse a lo largo de la historia hasta la segunda venida. Esto significa que Pablo no creía que las profecías se habían cumplido exclusivamente en el pasado (postura conocida como «preterismo»), ni que habrían de cumplirse exclusivamente en un futuro remoto (interpretación conocida como «futurismo»).\n\nAl observar el cumplimiento progresivo de las profecías a lo largo de la historia, tal como fue predicho, ¿cómo resulta fortalecida nuestra confianza en las que aún quedan por cumplirse?",
+          "studyReferences": [
+            {
+              "book": "2 Tesalonicenses",
+              "chapter": 2,
+              "verseStart": 3,
+              "display": "2 Tes. 2:3–8",
+              "verseEnd": 8
+            },
+            {
+              "book": "2 Tesalonicenses",
+              "chapter": 2,
+              "verseStart": 7,
+              "display": "2 Tes. 2:7"
+            }
+          ],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:52a1e6c1ecdd23d5d503300a8e1071ed0d9980d0f15ecbe01d863f8211f9b0d1",
+              "title": "sha256:879a79330531185f2033a08d18418a71026455613770fed10098fecf4894a2fd",
+              "date": "sha256:fd2b1a0695eb23c1db5d89f75b3e7ce54df2ae341fac8cc9a1be0acab97395df"
+            },
+            "printedDate": "Miércoles 30 de diciembre",
+            "language": "es",
+            "location": "Documento · Miercoles",
+            "file": "leccion 1.html"
+          }
         },
         {
           "id": "jueves",
           "dayName": "Jueves",
           "date": "2026-12-31",
-          "title": "Jueves",
-          "contentMarkdown": ""
+          "title": "LA INTERPRETACIÓN CENTRADA EN CRISTO (LUC. 24:27; JUAN 5:39)",
+          "contentMarkdown": "El propósito principal de la profecía apocalíptica no es predecir los acontecimientos finales, sino destacar el hecho de que Cristo es el único capaz de derrotar al mal que intenta controlar el curso de la historia. El libro de Daniel muestra este enfoque centrado en Cristo mediante la variedad de títulos referidos a Jesús en las diferentes profecías apocalípticas.\n\nRelaciona cada título de Cristo con el pasaje correspondiente del libro de Daniel. Luego, en el espacio en blanco, escribe el significado del título:\n\n| Título | Versículo | Significado |\n| --- | --- | --- |\n| Hijo de Hombre | Dan. 7:13 | ____ |\n| Príncipe de los ejércitos | Dan. 8:11 | ____ |\n| Príncipe de los príncipes | Dan. 8:25 | ____ |\n| Mesías Príncipe | Dan. 9:25 | ____ |\n| Mesías | Dan. 9:26 | ____ |\n| Miguel, uno de los principales príncipes | Dan. 10:13 | ____ |\n| Miguel, el Príncipe de ustedes | Dan. 10:21 | ____ |\n| Miguel, el gran Príncipe | Dan. 12:1 | ____ |\n\nApocalipsis también destaca la centralidad de Cristo en el conflicto final. Los títulos cristológicos abundan en el libro, indicando la obra multifacética de nuestro Salvador. Él es el soberano de los reyes de la tierra (Apoc. 1:5), el Hijo de Dios (Apoc. 2:18), el León y la Raíz (Apoc. 5:5), el Cordero (Apoc. 5:6), el Verbo de Dios (Apoc. 19:13) y el Rey de reyes y Señor de señores (Apoc. 19:16). Por medio de él, y solo de él, somos redimidos (Apoc. 5:9), purificados del pecado (Apoc. 7:14) y vencedores del mal (Apoc. 12:11). En el conflicto final, los poderes que luchan contra él y su pueblo serán destruidos (Apoc. 17:14).\n\nNo es de extrañar que en las Escrituras se nos exhorte una y otra vez a regocijarnos, a confiar y a tener fe. Dios tiene el control a pesar de las apariencias. Puesto que Jesús nos redimió y derrotó al enemigo en la cruz, nos invita a compartir los frutos de lo que ha logrado por nosotros. Él se hizo cargo de las consecuencias de nuestros pecados y se asegura de que quienes aceptan su sacrificio no tengan que hacer frente a ellas.\n\nUna cosa es segura: a pesar de todas las visiones de bestias y guerras, terremotos, plagas y otras calamidades del fin de los tiempos, Jesús nos asegura la victoria final, sin importar lo que nos suceda aquí y ahora, siempre y cuando sigamos aceptándolo.\n\nSi estás pasando por una situación difícil, estudia las promesas de la victoria final en Cristo y utilízalas para dar y recibir consuelo y esperanza en un mundo que a menudo ofrece poco de ambas cosas.",
+          "studyReferences": [
+            {
+              "book": "Lucas",
+              "chapter": 24,
+              "verseStart": 27,
+              "display": "LUC. 24:27"
+            },
+            {
+              "book": "Juan",
+              "chapter": 5,
+              "verseStart": 39,
+              "display": "JUAN 5:39"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 7,
+              "verseStart": 13,
+              "display": "Dan. 7:13"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 8,
+              "verseStart": 11,
+              "display": "Dan. 8:11"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 8,
+              "verseStart": 25,
+              "display": "Dan. 8:25"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 9,
+              "verseStart": 25,
+              "display": "Dan. 9:25"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 9,
+              "verseStart": 26,
+              "display": "Dan. 9:26"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 10,
+              "verseStart": 13,
+              "display": "Dan. 10:13"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 10,
+              "verseStart": 21,
+              "display": "Dan. 10:21"
+            },
+            {
+              "book": "Daniel",
+              "chapter": 12,
+              "verseStart": 1,
+              "display": "Dan. 12:1"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 1,
+              "verseStart": 5,
+              "display": "Apoc. 1:5"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 2,
+              "verseStart": 18,
+              "display": "Apoc. 2:18"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 5,
+              "verseStart": 5,
+              "display": "Apoc. 5:5"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 5,
+              "verseStart": 6,
+              "display": "Apoc. 5:6"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 19,
+              "verseStart": 13,
+              "display": "Apoc. 19:13"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 19,
+              "verseStart": 16,
+              "display": "Apoc. 19:16"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 5,
+              "verseStart": 9,
+              "display": "Apoc. 5:9"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 7,
+              "verseStart": 14,
+              "display": "Apoc. 7:14"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 12,
+              "verseStart": 11,
+              "display": "Apoc. 12:11"
+            },
+            {
+              "book": "Apocalipsis",
+              "chapter": 17,
+              "verseStart": 14,
+              "display": "Apoc. 17:14"
+            }
+          ],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:7c620a06cdb0637dab3e79dca5b2414d69664b37120a75bd978604b722002abe",
+              "title": "sha256:3eca55c062ab9499f084ee02b8a2123d9d2acc57c4ad090cf238cbe619745c1b",
+              "date": "sha256:7bf6d2e4c96f1e2ce80259d834c6a94f855f14ac85a7a9ed4005c2abe71194c7"
+            },
+            "printedDate": "Jueves 31 de diciembre",
+            "language": "es",
+            "location": "Documento · Jueves",
+            "file": "leccion 1.html"
+          }
         },
         {
           "id": "viernes",
           "dayName": "Viernes",
           "date": "2027-01-01",
-          "title": "Viernes",
-          "contentMarkdown": ""
+          "title": "PARA ESTUDIAR Y MEDITAR",
+          "contentMarkdown": "Lee el capítulo titulado «El Apocalipsis» en el libro *Los hechos de los apóstoles*, de Elena de White, pp. 477–488.\n\n> «El sistema historicista de interpretación apocalíptica fue el utilizado por los primeros padres de la iglesia hasta el siglo V d. C. LeRoy E. Froom ha demostrado que se produjo un cambio significativo en la interpretación profética cuando Agustín definió el reino de Dios como la iglesia cristiana y espiritualizó el milenio, convirtiéndolo en un símbolo de la era cristiana (*The Prophetic Faith of Our Fathers*, t. 1, pp. 473–491). Sus opiniones prevalecieron durante la Edad Media, hasta la Reforma protestante. Los reformadores restablecieron el historicismo como método para la interpretación de Daniel y Apocalipsis»\n>  **— *The Seventh-day Adventist Encyclopedia*, 2.ª ed., t. 1, pp. 698-699.**\n\n> «En el Apocalipsis están reveladas las cosas profundas de Dios. […] Sus verdades se dirigen tanto a los que viven en los últimos días de la historia de esta tierra como a los que vivían en los días de Juan. Algunas de las escenas descritas en esa profecía pertenecen al pasado, otras se están cumpliendo ahora; algunas tienen que ver con el fin del gran conflicto entre los poderes de las tinieblas y el Príncipe del cielo, y otras revelan los triunfos y las alegrías de los redimidos en la tierra nueva»\n>  **— Elena de White, *Los hechos de los apóstoles*, pp. 481-482.**\n\n### PREGUNTAS PARA DIALOGAR:\n\n1. ¿Por qué es importante que la iglesia utilice un método de interpretación profética respaldado por las propias Escrituras, en lugar de los métodos populares o «académicos» actuales?\n\n2. Algunas profecías aún no se han cumplido. ¿Hasta qué punto es seguro intentar interpretarlas? ¿Cómo se puede hacer esto? ¿Cómo pueden ayudar los escritos de Elena de White a la hora de intentar interpretar las profecías?\n\n3. Tanto la interpretación preterista como la futurista eliminan de la profecía toda la historia cristiana. Solo el método historicista mantiene la era cristiana en el primer plano de las profecías.",
+          "studyReferences": [],
+          "contentSource": {
+            "kind": "html",
+            "reviewStatus": "reviewed",
+            "sha256": "sha256:74ad34a495a71aabb4fe3c31462ab428fa2e2ab835661d422af56c7810a36525",
+            "fingerprints": {
+              "body": "sha256:14fb79ae85f11672145479afa118dc1def84383c1c350172d2c42301fbe7af0e",
+              "title": "sha256:57a8fd9d05afba61d8e6ae1f2e923e95d2c9acd65a71d293b1272db5c89cf6e1",
+              "date": "sha256:ff883158e65e5b0a81c0913f90cbee1bc8f2ae3f181fe7f615e81a77ce3033d8"
+            },
+            "printedDate": "Viernes 1.° de enero",
+            "language": "es",
+            "location": "Documento · Viernes",
+            "file": "leccion 1.html"
+          }
         }
       ],
-      "resources": []
+      "resources": [],
+      "summary": "",
+      "imageAlt": "LA INTERPRETACIÓN DE LAS PROFECÍAS APOCALÍPTICAS",
+      "imageAsset": {
+        "url": "/images/editorial/2027-q1/leccion-01-5a74618325cd.jpg",
+        "sha256": "sha256:5a74618325cdf953fdf277bfcc14a56db6aae91dee3263693fceb69daaa2aaa9",
+        "sizeBytes": 432621,
+        "kind": "image",
+        "name": "lecc01.jpg",
+        "cmsManaged": true,
+        "storage": "local"
+      },
+      "image": "/images/editorial/2027-q1/leccion-01-5a74618325cd.jpg"
     },
     {
       "id": "leccion-02",
