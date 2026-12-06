@@ -1,0 +1,833 @@
+{
+  "id": "2027-q1",
+  "year": 2027,
+  "quarterNumber": 1,
+  "title": "GRANDES PROFECÍAS APOCALÍPTICAS",
+  "dateRange": "Enero - Marzo 2027",
+  "description": "",
+  "lessons": [
+    {
+      "id": "leccion-01",
+      "number": 1,
+      "title": "Lección 01",
+      "dateRange": "26 de diciembre al 1 de enero",
+      "startDate": "2026-12-26",
+      "endDate": "2027-01-01",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2026-12-26",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2026-12-27",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2026-12-28",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2026-12-29",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2026-12-30",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2026-12-31",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-01-01",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-02",
+      "number": 2,
+      "title": "Lección 02",
+      "dateRange": "2 de enero al 8 de enero",
+      "startDate": "2027-01-02",
+      "endDate": "2027-01-08",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-01-02",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-01-03",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-01-04",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-01-05",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-01-06",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-01-07",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-01-08",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-03",
+      "number": 3,
+      "title": "Lección 03",
+      "dateRange": "9 de enero al 15 de enero",
+      "startDate": "2027-01-09",
+      "endDate": "2027-01-15",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-01-09",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-01-10",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-01-11",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-01-12",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-01-13",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-01-14",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-01-15",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-04",
+      "number": 4,
+      "title": "Lección 04",
+      "dateRange": "16 de enero al 22 de enero",
+      "startDate": "2027-01-16",
+      "endDate": "2027-01-22",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-01-16",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-01-17",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-01-18",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-01-19",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-01-20",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-01-21",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-01-22",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-05",
+      "number": 5,
+      "title": "Lección 05",
+      "dateRange": "23 de enero al 29 de enero",
+      "startDate": "2027-01-23",
+      "endDate": "2027-01-29",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-01-23",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-01-24",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-01-25",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-01-26",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-01-27",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-01-28",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-01-29",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-06",
+      "number": 6,
+      "title": "Lección 06",
+      "dateRange": "30 de enero al 5 de febrero",
+      "startDate": "2027-01-30",
+      "endDate": "2027-02-05",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-01-30",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-01-31",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-02-01",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-02-02",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-02-03",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-02-04",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-02-05",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-07",
+      "number": 7,
+      "title": "Lección 07",
+      "dateRange": "6 de febrero al 12 de febrero",
+      "startDate": "2027-02-06",
+      "endDate": "2027-02-12",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-02-06",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-02-07",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-02-08",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-02-09",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-02-10",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-02-11",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-02-12",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-08",
+      "number": 8,
+      "title": "Lección 08",
+      "dateRange": "13 de febrero al 19 de febrero",
+      "startDate": "2027-02-13",
+      "endDate": "2027-02-19",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-02-13",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-02-14",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-02-15",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-02-16",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-02-17",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-02-18",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-02-19",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-09",
+      "number": 9,
+      "title": "Lección 09",
+      "dateRange": "20 de febrero al 26 de febrero",
+      "startDate": "2027-02-20",
+      "endDate": "2027-02-26",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-02-20",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-02-21",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-02-22",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-02-23",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-02-24",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-02-25",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-02-26",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-10",
+      "number": 10,
+      "title": "Lección 10",
+      "dateRange": "27 de febrero al 5 de marzo",
+      "startDate": "2027-02-27",
+      "endDate": "2027-03-05",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-02-27",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-02-28",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-03-01",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-03-02",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-03-03",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-03-04",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-03-05",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-11",
+      "number": 11,
+      "title": "Lección 11",
+      "dateRange": "6 de marzo al 12 de marzo",
+      "startDate": "2027-03-06",
+      "endDate": "2027-03-12",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-03-06",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-03-07",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-03-08",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-03-09",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-03-10",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-03-11",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-03-12",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-12",
+      "number": 12,
+      "title": "Lección 12",
+      "dateRange": "13 de marzo al 19 de marzo",
+      "startDate": "2027-03-13",
+      "endDate": "2027-03-19",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-03-13",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-03-14",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-03-15",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-03-16",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-03-17",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-03-18",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-03-19",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    },
+    {
+      "id": "leccion-13",
+      "number": 13,
+      "title": "Lección 13",
+      "dateRange": "20 de marzo al 26 de marzo",
+      "startDate": "2027-03-20",
+      "endDate": "2027-03-26",
+      "days": [
+        {
+          "id": "sabado",
+          "dayName": "Sábado",
+          "date": "2027-03-20",
+          "title": "Sábado",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "domingo",
+          "dayName": "Domingo",
+          "date": "2027-03-21",
+          "title": "Domingo",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "lunes",
+          "dayName": "Lunes",
+          "date": "2027-03-22",
+          "title": "Lunes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "martes",
+          "dayName": "Martes",
+          "date": "2027-03-23",
+          "title": "Martes",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "miercoles",
+          "dayName": "Miércoles",
+          "date": "2027-03-24",
+          "title": "Miércoles",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "jueves",
+          "dayName": "Jueves",
+          "date": "2027-03-25",
+          "title": "Jueves",
+          "contentMarkdown": ""
+        },
+        {
+          "id": "viernes",
+          "dayName": "Viernes",
+          "date": "2027-03-26",
+          "title": "Viernes",
+          "contentMarkdown": ""
+        }
+      ],
+      "resources": []
+    }
+  ],
+  "resources": [],
+  "reavivados": [],
+  "resourceAutomation": {
+    "schemaVersion": 1,
+    "manifestPath": "/manifests/2027-q1.json",
+    "maxDownloadBytes": 50000000,
+    "allowedSourceHosts": [
+      "www.audioescuelasabatica.com",
+      "www.fustero.es",
+      "raw.githubusercontent.com",
+      "fustero.es",
+      "audioescuelasabatica.com",
+      "recursosdesperanza.blogspot.com",
+      "drive.google.com"
+    ],
+    "canonicalLayout": {
+      "roleTemplates": {
+        "general-reading": "/recursos/{quarterId}/lecturas/generales/{filename}",
+        "general-attachment": "/recursos/{quarterId}/adjuntos/generales/{filename}",
+        "friday-reading": "/recursos/{quarterId}/lecturas/viernes/leccion-{lesson:02d}.html",
+        "teacher-reading": "/recursos/{quarterId}/lecturas/maestros/leccion-{lesson:02d}.html",
+        "complementary-book-reading": "/recursos/{quarterId}/lecturas/libro-complementario/{filename}",
+        "weekly-presentation": "/recursos/{quarterId}/ppt/leccion-{lesson:02d}.pptx",
+        "weekly-attachment": "/recursos/{quarterId}/adjuntos/leccion-{lesson:02d}/{filename}",
+        "daily-audio": "/recursos/{quarterId}/audio/leccion-{lesson:02d}/{day}.mp3"
+      },
+      "legacySearchRoots": [
+        "public/recursos/2027-q1"
+      ]
+    }
+  },
+  "subtitle": "Guía de Estudio de la Biblia · Enero - Marzo 2027",
+  "coverImage": "/images/editorial/2027-q1/portada-3dc026542b81.png",
+  "coverImageAlt": "GRANDES PROFECÍAS APOCALÍPTICAS",
+  "coverImageAsset": {
+    "url": "/images/editorial/2027-q1/portada-3dc026542b81.png",
+    "sha256": "sha256:3dc026542b81e531acb729a400c8a75574acebb0be9cb07232eae08819665d19",
+    "sizeBytes": 552128,
+    "kind": "image",
+    "name": "intro.png",
+    "cmsManaged": true,
+    "storage": "local"
+  }
+}
