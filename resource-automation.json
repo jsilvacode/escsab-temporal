@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "activeCatalog": "src/data/quarters/2026-q4.json",
+  "activeCatalog": "src/data/quarters/2027-q1.json",
   "legacyQuarterId": "2026-q3",
   "quarters": [
     {
@@ -16,7 +16,7 @@
     {
       "id": "2027-q1",
       "catalog": "src/data/quarters/2027-q1.json",
-      "status": "draft"
+      "status": "published"
     }
   ]
 }
