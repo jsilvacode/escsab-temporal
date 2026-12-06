@@ -4,7 +4,7 @@
   "quarterNumber": 1,
   "title": "GRANDES PROFECÍAS APOCALÍPTICAS",
   "dateRange": "Enero - Marzo 2027",
-  "description": "",
+  "description": "Este año se cumple un aniversario especial, pero no el de la fundación de una nación, el fin de una guerra o un gran logro científico. Por muy importantes que puedan ser esas conmemoraciones, palidecen en comparación con el aniversario número 2000 del bautismo de Jesús (ver Mat. 3:13-17; Mar. 1:9-11; Luc. 3:21-22), que manifestó públicamente su ungimiento como el Mesías, por medio de cuyo ministerio, muerte y resurrección «fuimos reconciliados con Dios» (Rom. 5:10), y que recibimos la seguridad de la vida eterna en un mundo donde ya no existirá el dolor y sufrimiento que empañan nuestra dicha en esta tierra.\n\nHace 2000 años, y en cumplimiento de la asombrosa profecía de las 70 semanas (Dan. 9:24-27), anunciada por Dios más de medio milenio antes, Jesús de Nazaret fue bautizado en el río Jordán. «Tan pronto como Jesús fue bautizado, subió del agua. En ese momento el cielo se abrió, y Jesús vio al Espíritu de Dios que descendía como paloma y venía sobre él» (Mat. 3:16). La confirmación divina de dicho cumplimiento profético no se hizo esperar, ya que, acto seguido, quienes estaban allí presentes oyeron desde lo alto la siguiente declaración del Padre: «Este es mi Hijo, mi Elegido. Escúchenlo a él» (Luc. 9:35).\n\nEn ese momento, Jesús comenzó su ministerio terrenal de tres años y medio, también descrito en Daniel 9:24-27, que culminó en el Calvario, donde él mismo «llevó nuestros pecados en su cuerpo sobre el madero, para que nosotros podamos morir a los pecados y vivir a la justicia» (1 Ped. 2:24). Pero, aunque nos regocijamos enormemente por la primera venida de Cristo, la consumación de nuestra esperanza en Jesús se encuentra en su pronto regreso. Nuestros seres amados que han fallecido dormirán hasta entonces, al igual que quienes muramos antes de la segunda venida.\n\nDos mil años difíciles e implacables han transcurrido desde la primera venida de Cristo, y la situación empeora. Por eso anhelamos tanto su regreso, el del Cordero que vuelve como León para librarnos de nuestra naturaleza pecaminosa y del mundo doloroso que el mal ha creado.\n\nPara ayudarnos en el camino, para evitar que nos desanimemos durante los largos y duros años, se nos han revelado profecías apocalípticas acerca del fin de los tiempos, las cuales muestran a Jesús en sus múltiples roles divinos. Por ejemplo, en Daniel 2, como aquel que pone fin a este mundo y da paso a uno nuevo, el Jesús de la segunda venida. Lo vemos en Daniel 7 como «un Hijo de Hombre» que pronuncia un veredicto judicial «en favor de los santos» (Dan. 7:13, 22). Daniel 8 lo retrata como el «Príncipe del ejército» en el santuario celestial (Dan. 8:11). A su vez, Daniel 9 lo presenta como el Mesías ungido, a quien «le quitarán la vida» (Dan. 9:26). Por su parte, Apocalipsis 12 lo muestra como el Hijo de la mujer conducido al trono celestial. Y así sucesivamente.\n\nA través de estas y otras profecías, el Señor retira «el velo que se interpone entre el mundo visible y el invisible» (Elena de White, *La educación*, p. 304) y nos revela lo que de otro modo permanecería oculto. El centro mismo de todo lo que estas profecías apocalípticas revelan es Jesús, aquel cuyo bautismo conmemoramos ahora, 2000 años después, mientras nos regocijamos en la esperanza que nos concede en medio de un mundo incapaz de ofrecer algo bueno.",
   "lessons": [
     {
       "id": "leccion-01",
@@ -829,5 +829,135 @@
     "name": "intro.png",
     "cmsManaged": true,
     "storage": "local"
+  },
+  "introduction": {
+    "subtitle": "EL ANIVERSARIO DEL MESÍAS: 27–2027 D. C.",
+    "author": "Ángel Manuel Rodríguez",
+    "authorBio": "Ángel Manuel Rodríguez es doctor en Teología Sistemática y está jubilado tras una extensa trayectoria como pastor, profesor y teólogo.",
+    "contentSource": {
+      "kind": "html",
+      "reviewStatus": "reviewed",
+      "sha256": "sha256:50a4ae801e1314f3720b289258c91d755b36fb4135ea833070032fec24ce729c",
+      "fingerprints": {
+        "body": "sha256:3bb8bd876cb48a60aec2734ac069a6544590a05230a309af16b38ae544b09639",
+        "title": "sha256:4ab4bb9afa99178d0d9b74be66b3ff438d32aecb1fea72ddbd899d84edc28296",
+        "author": "sha256:e3c343f67523457884d77293a56972f9c8597c0f5667776f0d330e033deb41f2",
+        "authorBio": "sha256:56d3ca83727c7e17a9b044e2caa48cc74876fc2c48d5346e810a2e75758a29f7"
+      },
+      "language": "es",
+      "location": "Documento · Introducción del trimestre",
+      "file": "intro.html"
+    },
+    "studyReferences": [
+      {
+        "book": "Mateo",
+        "chapter": 3,
+        "verseStart": 13,
+        "display": "Mat. 3:13-17",
+        "verseEnd": 17
+      },
+      {
+        "book": "Marcos",
+        "chapter": 1,
+        "verseStart": 9,
+        "display": "Mar. 1:9-11",
+        "verseEnd": 11
+      },
+      {
+        "book": "Lucas",
+        "chapter": 3,
+        "verseStart": 21,
+        "display": "Luc. 3:21-22",
+        "verseEnd": 22
+      },
+      {
+        "book": "Romanos",
+        "chapter": 5,
+        "verseStart": 10,
+        "display": "Rom. 5:10"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 9,
+        "verseStart": 24,
+        "display": "Daniel 9:24-27",
+        "verseEnd": 27
+      },
+      {
+        "book": "Mateo",
+        "chapter": 3,
+        "verseStart": 16,
+        "display": "Mat. 3:16"
+      },
+      {
+        "book": "Lucas",
+        "chapter": 9,
+        "verseStart": 35,
+        "display": "Luc. 9:35"
+      },
+      {
+        "book": "1 Pedro",
+        "chapter": 2,
+        "verseStart": 24,
+        "display": "1 Ped. 2:24"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 2,
+        "verseStart": 0,
+        "display": "Daniel 2"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 7,
+        "verseStart": 0,
+        "display": "Daniel 7"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 7,
+        "verseStart": 13,
+        "display": "Dan. 7:13"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 7,
+        "verseStart": 22,
+        "display": "Daniel 7:22"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 8,
+        "verseStart": 0,
+        "display": "Daniel 8"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 8,
+        "verseStart": 11,
+        "display": "Dan. 8:11"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 9,
+        "verseStart": 0,
+        "display": "Daniel 9"
+      },
+      {
+        "book": "Daniel",
+        "chapter": 9,
+        "verseStart": 26,
+        "display": "Dan. 9:26"
+      },
+      {
+        "book": "Apocalipsis",
+        "chapter": 12,
+        "verseStart": 0,
+        "display": "Apocalipsis 12"
+      }
+    ],
+    "imageAlt": "",
+    "videoCaption": "",
+    "videoUrl": ""
   }
 }
