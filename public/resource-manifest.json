@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "quarterId": "2026-q4",
-  "catalogChecksum": "sha256:83ba0e46cd35e1452b312064592a88e14f6e782971350d7338b15f3e2265fd14",
-  "resourceCount": 119,
+  "catalogChecksum": "sha256:a4e48c69e0c801ba307ff3651df6a9d4a9648f90f21df657c69d8ffdbe1aee6e",
+  "resourceCount": 122,
   "localResourceCount": 31,
   "resources": [
     {
@@ -929,6 +929,33 @@
       "url": "https://drive.google.com/file/d/1bfSE1ukEuWyGsCY4tcviOVYI11pnAbVE/view",
       "storage": "external",
       "sizeBytes": 842870
+    },
+    {
+      "id": "complementary-book-09",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "lessonNumber": 9,
+      "url": "https://drive.google.com/file/d/1O3Vu1y4DYm7SF6aoMeY__-kFLXiJphEO/view",
+      "storage": "external",
+      "sizeBytes": 831113
+    },
+    {
+      "id": "complementary-book-10",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "lessonNumber": 10,
+      "url": "https://drive.google.com/file/d/1K2WDPZcKyCgvFKXCn-FHPk_NW8bU7XzV/view",
+      "storage": "external",
+      "sizeBytes": 741810
+    },
+    {
+      "id": "complementary-book-11",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "lessonNumber": 11,
+      "url": "https://drive.google.com/file/d/1YPOdwJrm8IIu0s79V5ZWObyFMh1H4KL1/view",
+      "storage": "external",
+      "sizeBytes": 859040
     },
     {
       "id": "ppt-01",

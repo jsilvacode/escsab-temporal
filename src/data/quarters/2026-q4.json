@@ -6557,6 +6557,66 @@
         "credit": "Anna M. Galeniece · ACES"
       },
       "lessonNumber": 8
+    },
+    {
+      "id": "complementary-book-09",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "title": "Capítulo 9. «Prueben y vean»",
+      "description": "Un puente hacia Dios. El don de profecía",
+      "url": "https://drive.google.com/file/d/1O3Vu1y4DYm7SF6aoMeY__-kFLXiJphEO/view",
+      "storage": "external",
+      "external": true,
+      "sizeBytes": 831113,
+      "source": {
+        "kind": "url",
+        "url": "https://drive.google.com/file/d/1O3Vu1y4DYm7SF6aoMeY__-kFLXiJphEO/view",
+        "currentChecksum": "sha256:d703708c1fd5ab4dd289ba3d0c0bcba58be7b49d4c38a62a440332ac068b2f0b",
+        "provider": "Recursos de Esperanza",
+        "providerUrl": "https://recursosdesperanza.blogspot.com/2026/10/libro-complementario-2026-4t.html",
+        "credit": "Anna M. Galeniece · ACES"
+      },
+      "lessonNumber": 9
+    },
+    {
+      "id": "complementary-book-10",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "title": "Capítulo 10. La voz autoritativa de Elena de White",
+      "description": "Un puente hacia Dios. El don de profecía",
+      "url": "https://drive.google.com/file/d/1K2WDPZcKyCgvFKXCn-FHPk_NW8bU7XzV/view",
+      "storage": "external",
+      "external": true,
+      "sizeBytes": 741810,
+      "source": {
+        "kind": "url",
+        "url": "https://drive.google.com/file/d/1K2WDPZcKyCgvFKXCn-FHPk_NW8bU7XzV/view",
+        "currentChecksum": "sha256:4c5f0661500fcab7a578ec3354559015e86617bb2caf8dc2a843341f6c1e9848",
+        "provider": "Recursos de Esperanza",
+        "providerUrl": "https://recursosdesperanza.blogspot.com/2026/10/libro-complementario-2026-4t.html",
+        "credit": "Anna M. Galeniece · ACES"
+      },
+      "lessonNumber": 10
+    },
+    {
+      "id": "complementary-book-11",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "title": "Capítulo 11. La aplicación del evangelio eterno",
+      "description": "Un puente hacia Dios. El don de profecía",
+      "url": "https://drive.google.com/file/d/1YPOdwJrm8IIu0s79V5ZWObyFMh1H4KL1/view",
+      "storage": "external",
+      "external": true,
+      "sizeBytes": 859040,
+      "source": {
+        "kind": "url",
+        "url": "https://drive.google.com/file/d/1YPOdwJrm8IIu0s79V5ZWObyFMh1H4KL1/view",
+        "currentChecksum": "sha256:ecbbc97c440f6d514ecd60d9ce26155fb83f265dec0ed1ad84e247608977b8e6",
+        "provider": "Recursos de Esperanza",
+        "providerUrl": "https://recursosdesperanza.blogspot.com/2026/10/libro-complementario-2026-4t.html",
+        "credit": "Anna M. Galeniece · ACES"
+      },
+      "lessonNumber": 11
     }
   ],
   "resourceAutomation": {
