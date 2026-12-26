@@ -6854,6 +6854,26 @@
         "credit": "Anna M. Galeniece · ACES"
       },
       "lessonNumber": 12
+    },
+    {
+      "id": "complementary-book-13",
+      "type": "pdf",
+      "role": "complementary-book-reading",
+      "title": "Capítulo 13. Aceptar el don",
+      "description": "Un puente hacia Dios. El don de profecía",
+      "url": "https://drive.google.com/file/d/1wd78udc1APEFrlS2j7dY5HN6KM_UeRxf/view",
+      "storage": "external",
+      "external": true,
+      "sizeBytes": 1069958,
+      "source": {
+        "kind": "url",
+        "url": "https://drive.google.com/file/d/1wd78udc1APEFrlS2j7dY5HN6KM_UeRxf/view",
+        "currentChecksum": "sha256:9e135f26ae5e05fa9fb74228685044a9bface293f147675cd70737f137312e34",
+        "provider": "Recursos de Esperanza",
+        "providerUrl": "https://recursosdesperanza.blogspot.com/2026/10/libro-complementario-2026-4t.html",
+        "credit": "Anna M. Galeniece · ACES"
+      },
+      "lessonNumber": 13
     }
   ],
   "resourceAutomation": {
